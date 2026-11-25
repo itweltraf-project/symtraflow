@@ -19,7 +19,7 @@
   <link rel="icon" type="image/png" href="assets/weltraf_favicon.png">
 
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="styles.css?v=20261102_login_real_photo">
+  <link rel="stylesheet" href="styles.css?v=20261125_po_recap">
 </head>
 <body>
 
@@ -137,6 +137,12 @@
       <button class="menu-item" data-tab="pengiriman" id="menuPengiriman" onclick="switchMainTab('pengiriman')">
         <i class="fa-solid fa-truck"></i>
         <span>Pengiriman</span>
+        <i class="fa-solid fa-chevron-right arrow"></i>
+      </button>
+
+      <button class="menu-item" data-tab="document-control" id="menuDocumentControl" onclick="switchMainTab('document-control')">
+        <i class="fa-solid fa-folder-closed"></i>
+        <span>Document Control</span>
         <i class="fa-solid fa-chevron-right arrow"></i>
       </button>
 
@@ -1637,96 +1643,241 @@
 
       <!-- ================= VIEW 9: DOCUMENT CONTROL ================= -->
       <div class="view-section" id="viewDocumentControl">
-        <!-- Header -->
+        <!-- Main Module Header -->
         <div class="erp-page-header">
           <div class="erp-page-title-wrap">
-            <h1 class="erp-page-title">Document Control</h1>
-            <p class="erp-page-subtitle">Kelola dan akses dokumen proyek, gambar teknik, sertifikat pengujian (FAT), dan dokumen mutu transformator</p>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <h1 class="erp-page-title" style="margin: 0;">Document Control</h1>
+              <span style="background: #ede9fe; color: #7c3aed; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 6px; border: 1px solid #ddd6fe; display: inline-flex; align-items: center; gap: 5px;">
+                <i class="fa-solid fa-stamp"></i> SOP PR/MK.02 Rev.03
+              </span>
+            </div>
+            <p class="erp-page-subtitle">Sistem rekapitulasi berkas Purchase Order (PO), dokumen pendukung proyek, gambar teknik, dan sertifikat mutu PT Symphos Electric</p>
           </div>
-          <div class="erp-header-actions">
-            <button class="btn-secondary" onclick="exportDocumentsList()">
-              <i class="fa-solid fa-download"></i> Export Data Dokumen
-            </button>
-            <button class="btn-primary" onclick="openUploadDocModal()" style="background: #7c3aed; border-color: #7c3aed;">
-              <i class="fa-solid fa-cloud-arrow-up"></i> + Upload Dokumen
-            </button>
+          <div class="erp-header-actions" id="docControlHeaderActions">
+            <!-- Dynamic Actions populated per tab -->
           </div>
         </div>
 
-        <!-- 4 KPI Cards -->
-        <div class="doc-kpi-grid">
-          <div class="doc-kpi-card">
-            <div class="doc-kpi-icon" style="background: #eff6ff; color: #2563eb;">
-              <i class="fa-regular fa-folder-open"></i>
-            </div>
-            <div>
-              <div class="doc-kpi-val" id="docKpiTotal">48</div>
-              <div class="doc-kpi-label">TOTAL DOKUMEN</div>
-            </div>
-          </div>
-          <div class="doc-kpi-card">
-            <div class="doc-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+        <!-- Sub-Navigation: PO Rekapitulasi vs Arsip Dokumen Teknik -->
+        <div class="doc-subnav-bar">
+          <div class="doc-subnav-tabs">
+            <button type="button" class="doc-subnav-btn active" id="btnSubnavPO" onclick="switchDocControlTab('po')">
+              <i class="fa-solid fa-file-invoice-dollar"></i>
+              <span>Rekapitulasi Purchase Order (PO)</span>
+              <span class="doc-subnav-badge" id="subnavCountPO">5</span>
+            </button>
+            <button type="button" class="doc-subnav-btn" id="btnSubnavTeknik" onclick="switchDocControlTab('teknik')">
               <i class="fa-solid fa-compass-drafting"></i>
+              <span>Arsip Dokumen Teknik & FAT</span>
+              <span class="doc-subnav-badge" id="subnavCountTeknik">8</span>
+            </button>
+          </div>
+          <div style="font-size: 11px; color: #64748b; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-shield-halved" style="color: #10b981;"></i>
+            <span>ISO 9001:2015 Quality Management Compliant</span>
+          </div>
+        </div>
+
+        <!-- ================= SUB-PANE 1: PURCHASE ORDER (PO) REKAPITULASI ================= -->
+        <div id="paneDocPO">
+          <!-- 5 PO KPI Cards -->
+          <div class="po-kpi-grid">
+            <div class="po-kpi-card">
+              <div class="po-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+              </div>
+              <div>
+                <div class="po-kpi-val" id="kpiPOTotal">0</div>
+                <div class="po-kpi-label">TOTAL PURCHASE ORDER</div>
+              </div>
             </div>
-            <div>
-              <div class="doc-kpi-val" id="docKpiCAD">18</div>
-              <div class="doc-kpi-label">GAMBAR TEKNIK (CAD / GA)</div>
+            <div class="po-kpi-card">
+              <div class="po-kpi-icon" style="background: #ecfdf5; color: #059669;">
+                <i class="fa-solid fa-circle-check"></i>
+              </div>
+              <div>
+                <div class="po-kpi-val" id="kpiPOComplete" style="color: #059669;">0</div>
+                <div class="po-kpi-label">PO LENGKAP (COMPLETE)</div>
+              </div>
+            </div>
+            <div class="po-kpi-card">
+              <div class="po-kpi-icon" style="background: #fffbeb; color: #d97706;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+              </div>
+              <div>
+                <div class="po-kpi-val" id="kpiPOIncomplete" style="color: #d97706;">0</div>
+                <div class="po-kpi-label">PO BELUM LENGKAP</div>
+              </div>
+            </div>
+            <div class="po-kpi-card">
+              <div class="po-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                <i class="fa-solid fa-box-archive"></i>
+              </div>
+              <div>
+                <div class="po-kpi-val" id="kpiPOReviewArchived" style="color: #7c3aed;">0</div>
+                <div class="po-kpi-label">REVIEW & DIARSIPKAN</div>
+              </div>
+            </div>
+            <div class="po-kpi-card">
+              <div class="po-kpi-icon" style="background: #f0fdfa; color: #0d9488;">
+                <i class="fa-solid fa-chart-pie"></i>
+              </div>
+              <div>
+                <div class="po-kpi-val" id="kpiPOAvgCompleteness" style="color: #0d9488;">0%</div>
+                <div class="po-kpi-label">RATA-RATA KELENGKAPAN</div>
+              </div>
             </div>
           </div>
-          <div class="doc-kpi-card">
-            <div class="doc-kpi-icon" style="background: #ecfdf5; color: #059669;">
-              <i class="fa-solid fa-stamp"></i>
+
+          <!-- PO Filter & Control Bar -->
+          <div class="po-filter-bar">
+            <div class="po-filter-left">
+              <div class="doc-filter-pills" style="margin: 0;">
+                <button type="button" class="doc-pill-btn active" id="pillPOFilterAll" onclick="filterPOByStatus('all', this)">Semua PO (<span id="countPillAll">0</span>)</button>
+                <button type="button" class="doc-pill-btn" onclick="filterPOByStatus('Complete', this)">Lengkap (<span id="countPillComplete">0</span>)</button>
+                <button type="button" class="doc-pill-btn" onclick="filterPOByStatus('Incomplete', this)">Belum Lengkap (<span id="countPillIncomplete">0</span>)</button>
+                <button type="button" class="doc-pill-btn" onclick="filterPOByStatus('Under Review', this)">Under Review (<span id="countPillReview">0</span>)</button>
+                <button type="button" class="doc-pill-btn" onclick="filterPOByStatus('Archived', this)">Archived (<span id="countPillArchived">0</span>)</button>
+              </div>
+
+              <!-- Customer Dropdown Selector -->
+              <select id="poFilterCustomer" class="form-select" onchange="filterPOList()" style="width: auto; min-width: 170px; padding: 6px 12px; font-size: 12px; height: 34px; border-radius: 8px;">
+                <option value="all">Semua Customer</option>
+              </select>
             </div>
-            <div>
-              <div class="doc-kpi-val" id="docKpiFAT">16</div>
-              <div class="doc-kpi-label">SERTIFIKAT FAT & TEST REPORT</div>
+
+            <div class="po-filter-right">
+              <!-- View Mode Toggle -->
+              <div class="po-view-toggle">
+                <button type="button" class="po-view-btn active" id="btnPOViewDossier" onclick="setPOViewMode('dossier')" title="Tampilan Kartu Dossier & Checklist">
+                  <i class="fa-solid fa-table-cells-large"></i> Dossier
+                </button>
+                <button type="button" class="po-view-btn" id="btnPOViewTable" onclick="setPOViewMode('table')" title="Tampilan Tabel Rekapitulasi Komprehensif">
+                  <i class="fa-solid fa-table-list"></i> Tabel
+                </button>
+                <button type="button" class="po-view-btn" id="btnPOViewCustomer" onclick="setPOViewMode('customer')" title="Kelompokkan Berdasarkan Customer">
+                  <i class="fa-solid fa-building"></i> per Customer
+                </button>
+              </div>
+
+              <!-- Search Input -->
+              <div class="erp-header-search" style="margin: 0; min-width: 220px;">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="poSearchInput" placeholder="Cari No. PO, No. SO, Customer..." onkeyup="filterPOList()">
+              </div>
             </div>
           </div>
-          <div class="doc-kpi-card">
-            <div class="doc-kpi-icon" style="background: #fffbe6; color: #d97706;">
-              <i class="fa-solid fa-clock-rotate-left"></i>
-            </div>
-            <div>
-              <div class="doc-kpi-val" id="docKpiReview">3</div>
-              <div class="doc-kpi-label">MENUNGGU REVIEW & APPROVAL</div>
+
+          <!-- Cards / Group Container -->
+          <div id="poCardsContainer" class="po-cards-grid">
+            <!-- Rendered dynamically by app.js -->
+          </div>
+
+          <!-- Table Container (Alternate View) -->
+          <div id="poTableContainer" style="display: none;">
+            <div class="section-card" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color);">
+              <div style="overflow-x: auto;">
+                <table class="erp-table" style="width: 100%; border-collapse: collapse; min-width: 900px;">
+                  <thead>
+                    <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 11px; text-transform: uppercase; color: #475569; letter-spacing: 0.5px;">
+                      <th style="padding: 14px 16px; text-align: left;">Nomor PO</th>
+                      <th style="padding: 14px 16px; text-align: left;">Tanggal</th>
+                      <th style="padding: 14px 16px; text-align: left;">Customer & Proyek (SO)</th>
+                      <th style="padding: 14px 16px; text-align: center;">Status PO</th>
+                      <th style="padding: 14px 16px; text-align: left; width: 180px;">Kelengkapan Dokumen (PR/MK.02)</th>
+                      <th style="padding: 14px 16px; text-align: center;">Jumlah Berkas</th>
+                      <th style="padding: 14px 16px; text-align: center; width: 140px;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="poTableBody">
+                    <!-- Rendered dynamically by app.js -->
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Filter bar -->
-        <div class="doc-filter-bar">
-          <div class="doc-filter-pills">
-            <button class="doc-pill-btn active" id="pillDocAll" onclick="filterDocsCategory('all', this)">Semua (48)</button>
-            <button class="doc-pill-btn" onclick="filterDocsCategory('drawing', this)">Gambar Teknik (18)</button>
-            <button class="doc-pill-btn" onclick="filterDocsCategory('fat', this)">FAT & Uji Lab (16)</button>
-            <button class="doc-pill-btn" onclick="filterDocsCategory('manual', this)">Manual Book (8)</button>
-            <button class="doc-pill-btn" onclick="filterDocsCategory('legal', this)">Kontrak & BAST (6)</button>
+        <!-- ================= SUB-PANE 2: ARSIP DOKUMEN TEKNIK & FAT ================= -->
+        <div id="paneDocTeknik" style="display: none;">
+          <!-- 4 KPI Cards -->
+          <div class="doc-kpi-grid">
+            <div class="doc-kpi-card">
+              <div class="doc-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                <i class="fa-regular fa-folder-open"></i>
+              </div>
+              <div>
+                <div class="doc-kpi-val" id="docKpiTotal">48</div>
+                <div class="doc-kpi-label">TOTAL DOKUMEN</div>
+              </div>
+            </div>
+            <div class="doc-kpi-card">
+              <div class="doc-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                <i class="fa-solid fa-compass-drafting"></i>
+              </div>
+              <div>
+                <div class="doc-kpi-val" id="docKpiCAD">18</div>
+                <div class="doc-kpi-label">GAMBAR TEKNIK (CAD / GA)</div>
+              </div>
+            </div>
+            <div class="doc-kpi-card">
+              <div class="doc-kpi-icon" style="background: #ecfdf5; color: #059669;">
+                <i class="fa-solid fa-stamp"></i>
+              </div>
+              <div>
+                <div class="doc-kpi-val" id="docKpiFAT">16</div>
+                <div class="doc-kpi-label">SERTIFIKAT FAT & TEST REPORT</div>
+              </div>
+            </div>
+            <div class="doc-kpi-card">
+              <div class="doc-kpi-icon" style="background: #fffbe6; color: #d97706;">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+              </div>
+              <div>
+                <div class="doc-kpi-val" id="docKpiReview">3</div>
+                <div class="doc-kpi-label">MENUNGGU REVIEW & APPROVAL</div>
+              </div>
+            </div>
           </div>
-          <div class="erp-header-search" style="margin: 0;">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="docSearchInput" placeholder="Cari judul, No SO, tipe berkas..." onkeyup="filterDocsTable()">
-          </div>
-        </div>
 
-        <!-- Table Card -->
-        <div class="section-card" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color);">
-          <table class="erp-table" style="width: 100%; border-collapse: collapse;">
-            <thead>
-              <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 11px; text-transform: uppercase; color: #475569; letter-spacing: 0.5px;">
-                <th style="padding: 14px 16px; text-align: left; width: 80px;">Format</th>
-                <th style="padding: 14px 16px; text-align: left;">Judul Dokumen & Deskripsi</th>
-                <th style="padding: 14px 16px; text-align: left;">No. Proyek / SO</th>
-                <th style="padding: 14px 16px; text-align: left;">Kategori</th>
-                <th style="padding: 14px 16px; text-align: center;">Revisi</th>
-                <th style="padding: 14px 16px; text-align: left;">Ukuran & Tanggal</th>
-                <th style="padding: 14px 16px; text-align: center;">Status Verifikasi</th>
-                <th style="padding: 14px 16px; text-align: center; width: 140px;">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="documentControlTableBody">
-              <!-- Rendered dynamically by app.js -->
-            </tbody>
-          </table>
+          <!-- Filter bar -->
+          <div class="doc-filter-bar">
+            <div class="doc-filter-pills">
+              <button type="button" class="doc-pill-btn active" id="pillDocAll" onclick="filterDocsCategory('all', this)">Semua (48)</button>
+              <button type="button" class="doc-pill-btn" onclick="filterDocsCategory('drawing', this)">Gambar Teknik (18)</button>
+              <button type="button" class="doc-pill-btn" onclick="filterDocsCategory('fat', this)">FAT & Uji Lab (16)</button>
+              <button type="button" class="doc-pill-btn" onclick="filterDocsCategory('manual', this)">Manual Book (8)</button>
+              <button type="button" class="doc-pill-btn" onclick="filterDocsCategory('legal', this)">Kontrak & BAST (6)</button>
+            </div>
+            <div class="erp-header-search" style="margin: 0;">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="docSearchInput" placeholder="Cari judul, No SO, tipe berkas..." onkeyup="filterDocsTable()">
+            </div>
+          </div>
+
+          <!-- Table Card -->
+          <div class="section-card" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-sm); border: 1px solid var(--border-color);">
+            <div style="overflow-x: auto;">
+              <table class="erp-table" style="width: 100%; border-collapse: collapse; min-width: 850px;">
+                <thead>
+                  <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 11px; text-transform: uppercase; color: #475569; letter-spacing: 0.5px;">
+                    <th style="padding: 14px 16px; text-align: left; width: 80px;">Format</th>
+                    <th style="padding: 14px 16px; text-align: left;">Judul Dokumen & Deskripsi</th>
+                    <th style="padding: 14px 16px; text-align: left;">No. Proyek / SO</th>
+                    <th style="padding: 14px 16px; text-align: left;">Kategori</th>
+                    <th style="padding: 14px 16px; text-align: center;">Revisi</th>
+                    <th style="padding: 14px 16px; text-align: left;">Ukuran & Tanggal</th>
+                    <th style="padding: 14px 16px; text-align: center;">Status Verifikasi</th>
+                    <th style="padding: 14px 16px; text-align: center; width: 140px;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="documentControlTableBody">
+                  <!-- Rendered dynamically by app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -3042,6 +3193,266 @@
     </div>
   </div>
 
+  <!-- ================= PURCHASE ORDER (PO) MODALS (PR/MK.02 REV.03) ================= -->
+  
+  <!-- Modal 1: Input / Edit Data Purchase Order (PO) -->
+  <div class="modal-overlay" id="modalNewPO">
+    <div class="modal-box" style="max-width: 620px;">
+      <div class="modal-header">
+        <span class="modal-title" id="modalNewPOTitle">
+          <i class="fa-solid fa-file-invoice-dollar" style="color: #7c3aed;"></i> Input Data Purchase Order (PO)
+        </span>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalNewPO')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formNewPO" onsubmit="handleSavePO(event)">
+        <input type="hidden" id="poFormEditId" value="">
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+          <div style="background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 10px 14px; font-size: 11px; color: #6b21a8; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-circle-info" style="font-size: 14px;"></i>
+            <span>Sesuai <b>SOP PR/MK.02 Rev.03</b> PT Symphos Electric: Formulir ini digunakan untuk merekapitulasi nomor PO resmi dan mengarsipkan dokumen pendukung proyek.</span>
+          </div>
+
+          <!-- Field 1 & 2: Nomor PO & Tanggal PO -->
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Nomor Purchase Order (PO) <span style="color: #ef4444;">*</span></label>
+              <input type="text" class="form-input" id="poFormNumber" placeholder="Contoh: PO-PLN-UID-JBR-2026-088" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Tanggal Purchase Order <span style="color: #ef4444;">*</span></label>
+              <input type="date" class="form-input" id="poFormDate" required>
+            </div>
+          </div>
+
+          <!-- Field 3 & 4: Nama Customer & Nomor Proyek / SO -->
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Nama Customer / Pelanggan <span style="color: #ef4444;">*</span></label>
+              <div style="position: relative;">
+                <input type="text" class="form-input" id="poFormCustomer" list="poCustomerDatalist" placeholder="Ketik atau pilih pelanggan" required autocomplete="off">
+                <datalist id="poCustomerDatalist"></datalist>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Nomor Proyek / Sales Order (SO) <span style="color: #ef4444;">*</span></label>
+              <div style="position: relative;">
+                <input type="text" class="form-input" id="poFormSONumber" list="poSODatalist" placeholder="Contoh: 25-0565 atau SO-2026-001" required autocomplete="off">
+                <datalist id="poSODatalist"></datalist>
+              </div>
+            </div>
+          </div>
+
+          <!-- Field 5: Judul / Deskripsi Pesanan -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Judul Pesanan / Spesifikasi Unit Trafo</label>
+            <input type="text" class="form-input" id="poFormProjectTitle" placeholder="Contoh: Pengadaan 4 Unit Trafo Distribusi 1000 kVA 20kV/400V">
+          </div>
+
+          <!-- Field 6: Status PO & Kelengkapan -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Status Dokumen PO</label>
+            <select class="form-select" id="poFormStatus">
+              <option value="Incomplete">Incomplete (Belum Lengkap / Dokumen Pendukung Belum Lengkap)</option>
+              <option value="Complete">Complete (Lengkap / Seluruh Dokumen Terverifikasi)</option>
+              <option value="Under Review">Under Review (Sedang Ditinjau oleh Tim QC / Doc Control)</option>
+              <option value="Archived">Archived (Diarsipkan / Pengiriman Selesai)</option>
+            </select>
+          </div>
+
+          <!-- Field 7: Keterangan / Catatan PO -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Catatan / Keterangan Dokumen</label>
+            <textarea class="form-input" id="poFormNotes" rows="2" placeholder="Catatan syarat teknis, lokasi serah terima, ketentuan garansi, dll..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+          <button type="button" class="btn-secondary" onclick="closeModal('modalNewPO')">Batal</button>
+          <button type="submit" class="btn-primary" style="background: #7c3aed; border-color: #7c3aed;">
+            <i class="fa-solid fa-check"></i> <span id="btnSavePOText">Simpan Data PO</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Upload Dokumen PO & Dokumen Pendukung -->
+  <div class="modal-overlay" id="modalUploadPODoc">
+    <div class="modal-box" style="max-width: 600px;">
+      <div class="modal-header">
+        <span class="modal-title">
+          <i class="fa-solid fa-cloud-arrow-up" style="color: #7c3aed;"></i> Upload Dokumen PO & Pendukung
+        </span>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalUploadPODoc')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="formUploadPODoc" onsubmit="handleSavePODocument(event)">
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+          <!-- Field 1: Pilih PO -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Pilih Nomor Purchase Order (PO) Target <span style="color: #ef4444;">*</span></label>
+            <select class="form-select" id="poDocTargetPO" required>
+              <!-- Filled dynamically by app.js -->
+            </select>
+          </div>
+
+          <!-- Field 2 & 3: Jenis Dokumen & Format File -->
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Jenis Dokumen (PR/MK.02 Rev.03) <span style="color: #ef4444;">*</span></label>
+              <select class="form-select" id="poDocType" required onchange="handleDocTypeChange()">
+                <option value="Purchase Order">1. Purchase Order (PO Asli Customer)</option>
+                <option value="Form Isian Sales">2. Form Isian Sales (FIS Internal)</option>
+                <option value="Sales Order">3. Sales Order (SO Resmi ERP)</option>
+                <option value="NPWP">4. NPWP / Legalitas Pelanggan</option>
+                <option value="Kontrak">5. Kontrak / Surat Perjanjian Kerja (SPK)</option>
+                <option value="Approval Drawing">6. Approval Drawing (GA & Wiring Disetujui)</option>
+                <option value="Time Schedule">7. Time Schedule (Jadwal Fabrikasi)</option>
+                <option value="DOI">8. DOI (Declaration of Inspection / ITP)</option>
+                <option value="FAT Report">9. FAT Report (Laporan Uji Saksi Laboratorium)</option>
+                <option value="Surat Jalan">10. Surat Jalan (DO Ekspedisi / BAST)</option>
+                <option value="Lainnya">Dokumen Pendukung Tambahan</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-weight: 700; color: #1e293b;">Nomor Revisi <span style="color: #ef4444;">*</span></label>
+              <input type="text" class="form-input" id="poDocRevision" value="Rev 0" required placeholder="Rev 0, Rev 1, dll">
+            </div>
+          </div>
+
+          <!-- Field 4: Judul Dokumen -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Judul Dokumen / Nama File</label>
+            <input type="text" class="form-input" id="poDocTitle" placeholder="Contoh: Berkas Asli Purchase Order PLN UID Jabar 088">
+          </div>
+
+          <!-- Field 5: File Picker -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Pilih Berkas Dokumen <span style="color: #ef4444;">*</span></label>
+            <div style="border: 2px dashed #cbd5e1; border-radius: 10px; padding: 20px; text-align: center; background: #f8fafc; cursor: pointer; transition: all 0.2s;" onclick="document.getElementById('poDocFileInput').click()" id="poDropZone">
+              <i class="fa-solid fa-cloud-arrow-up" style="font-size: 32px; color: #7c3aed; margin-bottom: 8px;"></i>
+              <div style="font-size: 13px; font-weight: 700; color: #1e293b;" id="poDocFileLabel">Klik untuk memilih berkas atau drag file ke sini</div>
+              <div style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Mendukung PDF, DOCX, XLSX, DWG/CAD, JPG, PNG (Maks. 50 MB)</div>
+              <input type="file" id="poDocFileInput" style="display: none;" onchange="handlePOFileSelected(this)">
+            </div>
+          </div>
+
+          <!-- Field 6: Catatan Revisi / Keterangan -->
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 700; color: #1e293b;">Catatan Revisi / Informasi Tambahan</label>
+            <textarea class="form-input" id="poDocNotes" rows="2" placeholder="Tuliskan keterangan isi berkas atau riwayat perubahan revisi..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+          <button type="button" class="btn-secondary" onclick="closeModal('modalUploadPODoc')">Batal</button>
+          <button type="submit" class="btn-primary" style="background: #7c3aed; border-color: #7c3aed;">
+            <i class="fa-solid fa-cloud-arrow-up"></i> Upload & Simpan Berkas
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Dossier Dokumen Lengkap PO (SOP PR/MK.02 Rev.03) -->
+  <div class="modal-overlay" id="modalPODossier">
+    <div class="modal-box" style="max-width: 900px; max-height: 92vh; display: flex; flex-direction: column;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #1e1b4b, #4338ca); color: #ffffff;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 20px;">
+            <i class="fa-solid fa-folder-open"></i>
+          </div>
+          <div>
+            <div class="modal-title" id="dossierModalTitle" style="color: #ffffff; font-size: 17px; font-weight: 800;">Dossier Dokumen Purchase Order</div>
+            <div style="font-size: 11px; opacity: 0.85;" id="dossierModalSubtitle">Prosedur Pengarsipan & Peninjauan Kontrak SOP PR/MK.02 Rev.03 PT Symphos Electric</div>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" style="color: #ffffff;" onclick="closeModal('modalPODossier')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="modal-body" style="overflow-y: auto; padding: 20px; flex: 1;">
+        <!-- Top Summary Box -->
+        <div class="dossier-header-box" id="dossierHeaderBox">
+          <!-- Filled dynamically by app.js -->
+        </div>
+
+        <!-- Section Title: Checklist 10 Dokumen Wajib -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+          <h3 style="font-size: 14px; font-weight: 800; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-list-check" style="color: #7c3aed;"></i> Kelengkapan Berkas Dokumen (10 Standar PR/MK.02)
+          </h3>
+          <button type="button" class="btn-primary" id="btnDossierQuickUpload" style="font-size: 11px; padding: 6px 14px; background: #7c3aed; border-color: #7c3aed;">
+            <i class="fa-solid fa-plus"></i> Upload Dokumen ke PO Ini
+          </button>
+        </div>
+
+        <!-- 10 Document Slots Grid -->
+        <div class="dossier-docs-grid" id="dossierDocsGrid">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <!-- Extra / Additional Supporting Documents if any -->
+        <div id="dossierExtraDocsSection" style="display: none; margin-top: 14px;">
+          <h4 style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 10px;">
+            <i class="fa-solid fa-paperclip" style="color: #64748b;"></i> Dokumen Pendukung Tambahan Lainnya
+          </h4>
+          <div class="dossier-docs-grid" id="dossierExtraDocsGrid"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border-top: 1px solid #e2e8f0; flex-wrap: wrap; gap: 10px;">
+        <button type="button" class="btn-secondary" id="btnDossierViewAudit" onclick="openPOAuditFromDossier()">
+          <i class="fa-solid fa-clock-rotate-left"></i> Lihat Riwayat & Log Revisi
+        </button>
+        <div style="display: flex; gap: 10px;">
+          <button type="button" class="btn-secondary" onclick="exportSinglePODossier()">
+            <i class="fa-solid fa-file-excel"></i> Export Rekap PO Ini
+          </button>
+          <button type="button" class="btn-secondary" onclick="closeModal('modalPODossier')">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Riwayat Upload & Audit Trail PO -->
+  <div class="modal-overlay" id="modalPOHistory">
+    <div class="modal-box" style="max-width: 650px; max-height: 85vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <span class="modal-title" id="poHistoryModalTitle">
+          <i class="fa-solid fa-clock-rotate-left" style="color: #7c3aed;"></i> Riwayat Upload & Log Revisi Dokumen
+        </span>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalPOHistory')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body" style="overflow-y: auto; padding: 20px; flex: 1;">
+        <div class="po-timeline" id="poHistoryTimeline">
+          <!-- Filled dynamically by app.js -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('modalPOHistory')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Pratinjau Dokumen Resmi PO & Pendukung -->
+  <div class="modal-overlay" id="modalPreviewPODoc">
+    <div class="modal-box" style="max-width: 760px; max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="modal-header" style="background: #0f172a; color: #ffffff;">
+        <span class="modal-title" id="previewPODocTitle" style="color: #ffffff;">
+          <i class="fa-solid fa-file-contract" style="color: #a78bfa;"></i> Pratinjau Berkas Dokumen
+        </span>
+        <button type="button" class="modal-close-btn" style="color: #ffffff;" onclick="closeModal('modalPreviewPODoc')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="modal-body" id="previewPODocBody" style="max-height: 72vh; overflow-y: auto; padding: 24px; background: #f1f5f9;">
+        <!-- Filled dynamically by app.js -->
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-secondary" onclick="printPODocPreview()"><i class="fa-solid fa-print"></i> Cetak Dokumen</button>
+          <button type="button" class="btn-primary" id="btnPreviewPODownload" onclick="downloadActivePODoc()"><i class="fa-solid fa-download"></i> Download Berkas</button>
+        </div>
+        <button type="button" class="btn-secondary" onclick="closeModal('modalPreviewPODoc')">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Detail & Berita Acara FAT -->
   <div class="modal-overlay" id="modalFatDetail">
     <div class="modal-box" style="max-width: 820px; max-height: 90vh; display: flex; flex-direction: column;">
@@ -3138,9 +3549,9 @@
 
   <!-- Supabase JS Client, 3D Engine & App Logic -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabaseClient.js?v=20261103_global_sync"></script>
-  <script src="realtime-sync.js?v=20261103_global_sync"></script>
-  <script src="login3d.js?v=20261103_global_sync"></script>
-  <script src="app.js?v=20261103_global_sync"></script>
+  <script src="supabaseClient.js?v=20261125_po_recap"></script>
+  <script src="realtime-sync.js?v=20261125_po_recap"></script>
+  <script src="login3d.js?v=20261125_po_recap"></script>
+  <script src="app.js?v=20261125_po_recap"></script>
 </body>
 </html>

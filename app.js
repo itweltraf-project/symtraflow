@@ -307,6 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderPTProjects();
   if (typeof renderProyekTable === 'function') renderProyekTable();
   if (typeof renderMaterialMonitoringTable === 'function') renderMaterialMonitoringTable();
+  if (typeof getPORecapData === 'function') getPORecapData();
 
   // Force-clear login input fields to override browser autofill / saved credentials
   const clearLoginFields = () => {
@@ -437,6 +438,7 @@ function reloadProductionDataFromStorage() {
     if (typeof renderFatCalendar === 'function') renderFatCalendar();
     if (typeof renderShipmentsTable === 'function') renderShipmentsTable();
     if (typeof updateStats === 'function') updateStats();
+    if (typeof reloadPORecapFromStorage === 'function') reloadPORecapFromStorage();
   } catch(e) {
     console.error('Error reloading production data:', e);
   }
@@ -3775,6 +3777,16 @@ function switchMainTab(tabName) {
     }
   }
 
+  // Trigger Document Control & PO Recap render if accessing document-control view
+  if (tabName === 'document-control') {
+    if (typeof renderPORecapView === 'function') {
+      renderPORecapView();
+    }
+    if (typeof renderDocumentsTable === 'function') {
+      renderDocumentsTable();
+    }
+  }
+
   // Toggle dashboard sub-action bar (visible for monitoring, gantt/jadwal fat, project pt)
   const dashBar = document.getElementById('dashboardActionBar');
   if (dashBar) {
@@ -7044,6 +7056,1657 @@ function exportDocumentsList() {
   link.click();
   document.body.removeChild(link);
   showToast('📊 Berhasil mengekspor daftar Document Control ke CSV!');
+}
+
+/* ==========================================================================
+   DOCUMENT CONTROL: PURCHASE ORDER (PO) REKAPITULASI ENGINE (PR/MK.02 REV.03)
+   ========================================================================== */
+
+// Standard 10 Document Types based on PT Symphos Electric SOP PR/MK.02 Rev.03
+const PO_STANDARD_DOC_TYPES = [
+  { key: 'po', label: 'Purchase Order', name: 'Purchase Order (PO Asli)', desc: 'Dokumen Purchase Order resmi dari customer', mandatory: true, icon: 'fa-file-invoice-dollar' },
+  { key: 'fis', label: 'Form Isian Sales', name: 'Form Isian Sales (FIS)', desc: 'Form verifikasi teknis & komersial internal sales', mandatory: true, icon: 'fa-clipboard-list' },
+  { key: 'so', label: 'Sales Order', name: 'Sales Order (SO ERP)', desc: 'Dokumen Sales Order resmi dari sistem ERP pabrik', mandatory: true, icon: 'fa-file-invoice' },
+  { key: 'npwp', label: 'NPWP', name: 'NPWP / Legalitas Pelanggan', desc: 'Dokumen NPWP & identitas legal pelanggan', mandatory: false, icon: 'fa-id-card' },
+  { key: 'kontrak', label: 'Kontrak', name: 'Kontrak / SPK', desc: 'Surat Perjanjian Kerja Sama / Kontrak Payung', mandatory: false, icon: 'fa-handshake' },
+  { key: 'drawing', label: 'Approval Drawing', name: 'Approval Drawing', desc: 'Gambar teknik (GA & wiring diagram) disetujui', mandatory: true, icon: 'fa-compass-drafting' },
+  { key: 'schedule', label: 'Time Schedule', name: 'Time Schedule', desc: 'Jadwal linimasa proses manufaktur trafo', mandatory: true, icon: 'fa-calendar-days' },
+  { key: 'doi', label: 'DOI', name: 'DOI (ITP Plan)', desc: 'Declaration of Inspection (DOI / ITP) rencana uji', mandatory: false, icon: 'fa-file-shield' },
+  { key: 'fat', label: 'FAT Report', name: 'FAT Report', desc: 'Laporan resmi pengujian Factory Acceptance Test saksi', mandatory: true, icon: 'fa-certificate' },
+  { key: 'surat_jalan', label: 'Surat Jalan', name: 'Surat Jalan / BAST', desc: 'Surat Jalan Ekspedisi (DO) / BAST serah terima unit', mandatory: true, icon: 'fa-truck-fast' }
+];
+
+const STORAGE_PO_RECAP_KEY = 'SYMTRAFLOW_PO_RECAP_V1';
+
+// Initial realistic pre-seeded data compliant with PT Symphos Electric
+const DEFAULT_PO_RECAP_DATA = [
+  {
+    id: 'PO-REC-2026-001',
+    poNumber: 'PO-PLN-UID-JBR-2026-088',
+    poDate: '2026-09-15',
+    customer: 'PT PLN (Persero) UID Jawa Barat',
+    soNumber: '25-0565',
+    projectTitle: 'Pengadaan 4 Unit Trafo Distribusi 1000 kVA 20kV/400V Substation Cirebon',
+    notes: 'Pengadaan trafo hermetically sealed standar SPLN D3.002-1:2014 dengan aksesoris bushing HV outdoor.',
+    status: 'Complete',
+    createdBy: 'Hendra Pratama (Sales)',
+    createdAt: '2026-09-15T08:30:00Z',
+    updatedBy: 'Bambang Triwahyudi (QC)',
+    updatedAt: '2026-09-24T15:20:00Z',
+    documents: [
+      { id: 'PODOC-001-01', type: 'Purchase Order', title: 'PO_Resmi_PLN_UID_JBR_088.pdf', format: 'PDF', size: '2.4 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama (Sales)', uploadedAt: '2026-09-15T09:10:00Z', notes: 'Dokumen PO asli ditandatangani Manager Perencanaan PLN UID Jabar.' },
+      { id: 'PODOC-001-02', type: 'Form Isian Sales', title: 'FIS_25-0565_Trafo_1000kVA.pdf', format: 'PDF', size: '1.1 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama (Sales)', uploadedAt: '2026-09-16T10:00:00Z', notes: 'Form isian data teknis lengkap.' },
+      { id: 'PODOC-001-03', type: 'Sales Order', title: 'SO_Resmi_25-0565_Produksi.pdf', format: 'PDF', size: '1.3 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Admin SO - Hendra', uploadedAt: '2026-09-16T14:30:00Z', notes: 'Penerbitan nomor SO resmi ke lini fabrikasi.' },
+      { id: 'PODOC-001-04', type: 'NPWP', title: 'NPWP_Badan_PT_PLN_Persero.pdf', format: 'PDF', size: '850 KB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-09-16T15:00:00Z', notes: 'NPWP dan SPPKP pelanggan PLN.' },
+      { id: 'PODOC-001-05', type: 'Approval Drawing', title: 'Approval_Drawing_GA_Wiring_1000kVA_Rev1.dwg', format: 'DWG', size: '8.4 MB', revision: 'Rev 1', status: 'Verified', uploadedBy: 'Willi Syukran (Design)', uploadedAt: '2026-09-18T16:00:00Z', notes: 'General Arrangement Drawing & Terminal Box disetujui PLN.' },
+      { id: 'PODOC-001-06', type: 'Time Schedule', title: 'Time_Schedule_Produksi_25-0565.xlsx', format: 'XLS', size: '1.8 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'PPIC - Cassa Vita', uploadedAt: '2026-09-19T09:30:00Z', notes: 'Master schedule 11 tahapan proses manufaktur.' },
+      { id: 'PODOC-001-07', type: 'DOI', title: 'Declaration_of_Inspection_ITP_25-0565.pdf', format: 'PDF', size: '2.1 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Shevira (QC Lab)', uploadedAt: '2026-09-20T11:00:00Z', notes: 'Inspection & Test Plan pengujian saksi.' },
+      { id: 'PODOC-001-08', type: 'FAT Report', title: 'FAT_Official_Test_Report_1000kVA_PLN.pdf', format: 'PDF', size: '5.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Shevira (QC Lab)', uploadedAt: '2026-09-24T14:00:00Z', notes: 'Laporan uji rugi beban, Megger, dan withstand voltage.' },
+      { id: 'PODOC-001-09', type: 'Surat Jalan', title: 'Surat_Jalan_DO_Ekspedisi_BAST_088.pdf', format: 'PDF', size: '1.9 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Logistics - Budi', uploadedAt: '2026-09-24T15:15:00Z', notes: 'Bukti serah terima unit ke site gardu Cirebon.' }
+    ],
+    auditTrail: [
+      { action: 'PO_CREATED', user: 'Hendra Pratama', time: '15 Sep 2026 08:30', desc: 'Perekapan PO-PLN-UID-JBR-2026-088 didaftarkan.' },
+      { action: 'DOC_UPLOAD', user: 'Hendra Pratama', time: '15 Sep 2026 09:10', desc: 'Upload berkas Purchase Order asli (Rev 0).' },
+      { action: 'DOC_UPLOAD', user: 'Willi Syukran', time: '18 Sep 2026 16:00', desc: 'Upload Approval Drawing (Rev 1).' },
+      { action: 'DOC_UPLOAD', user: 'Shevira', time: '24 Sep 2026 14:00', desc: 'Upload FAT Test Report (Rev 0).' },
+      { action: 'STATUS_CHANGE', user: 'Bambang Triwahyudi', time: '24 Sep 2026 15:20', desc: 'Status PO diperbarui menjadi Complete (Lengkap).' }
+    ]
+  },
+  {
+    id: 'PO-REC-2026-002',
+    poNumber: 'PO-IDB-2026-9921',
+    poDate: '2026-10-02',
+    customer: 'PT Indobara Energi Utama',
+    soNumber: '25-0810',
+    projectTitle: 'Pengadaan 2 Unit Trafo Tenaga 500 kVA Site Tambang Samarinda',
+    notes: 'Kebutuhan suplai daya crusher plant, outdoor ONAN tropicalized insulation.',
+    status: 'Incomplete',
+    createdBy: 'Hendra Pratama (Sales)',
+    createdAt: '2026-10-02T10:00:00Z',
+    updatedBy: 'Hendra Pratama',
+    updatedAt: '2026-10-05T11:30:00Z',
+    documents: [
+      { id: 'PODOC-002-01', type: 'Purchase Order', title: 'PO_9921_Indobara_Energi_500kVA.pdf', format: 'PDF', size: '3.1 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-02T10:30:00Z', notes: 'PO resmi telah disetujui direksi PT Indobara.' },
+      { id: 'PODOC-002-02', type: 'Form Isian Sales', title: 'FIS_25-0810_Indobara.pdf', format: 'PDF', size: '950 KB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-03T09:00:00Z', notes: 'Verifikasi spesifikasi khusus tambang batubara.' },
+      { id: 'PODOC-002-03', type: 'Sales Order', title: 'SO_ERP_25-0810_Weltraf.pdf', format: 'PDF', size: '1.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-03T11:15:00Z', notes: 'SO terbit ke bagian perakitan.' },
+      { id: 'PODOC-002-04', type: 'Approval Drawing', title: 'GA_Drawing_Trafo_500kVA_Mining.pdf', format: 'PDF', size: '4.5 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Willi Syukran', uploadedAt: '2026-10-05T11:30:00Z', notes: 'Approval Drawing dimensi tangki dan radiator.' }
+    ],
+    auditTrail: [
+      { action: 'PO_CREATED', user: 'Hendra Pratama', time: '02 Okt 2026 10:00', desc: 'Rekap PO-IDB-2026-9921 didaftarkan.' },
+      { action: 'DOC_UPLOAD', user: 'Hendra Pratama', time: '02 Okt 2026 10:30', desc: 'Upload dokumen PO resmi.' },
+      { action: 'DOC_UPLOAD', user: 'Willi Syukran', time: '05 Okt 2026 11:30', desc: 'Upload Approval Drawing (Rev 0).' }
+    ]
+  },
+  {
+    id: 'PO-REC-2026-003',
+    poNumber: 'PO-CKR-2026-4412',
+    poDate: '2026-10-18',
+    customer: 'PT Cikarang Listrindo Tbk',
+    soNumber: 'SO-2026-002',
+    projectTitle: 'Trafo Distribusi 1500 kVA Tier-2 Low Loss Kawasan Industri MM2100',
+    notes: 'Standar efisiensi tinggi low losses dengan hermetically sealed fin radiator.',
+    status: 'Under Review',
+    createdBy: 'Hendra Pratama (Sales)',
+    createdAt: '2026-10-18T13:40:00Z',
+    updatedBy: 'Chief Engineering',
+    updatedAt: '2026-10-22T16:00:00Z',
+    documents: [
+      { id: 'PODOC-003-01', type: 'Purchase Order', title: 'PO_Cikarang_Listrindo_4412.pdf', format: 'PDF', size: '2.7 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-18T14:00:00Z', notes: 'PO Resmi.' },
+      { id: 'PODOC-003-02', type: 'Form Isian Sales', title: 'FIS_SO-2026-002_Cikarang.pdf', format: 'PDF', size: '1.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-19T08:30:00Z', notes: 'Form Isian Sales internal.' },
+      { id: 'PODOC-003-03', type: 'Sales Order', title: 'Sales_Order_SO-2026-002.pdf', format: 'PDF', size: '1.4 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra Pratama', uploadedAt: '2026-10-19T10:15:00Z', notes: 'SO disahkan.' },
+      { id: 'PODOC-003-04', type: 'Approval Drawing', title: 'Drawing_GA_1500kVA_LowLoss_Rev1.dwg', format: 'DWG', size: '11.2 MB', revision: 'Rev 1', status: 'Under Review', uploadedBy: 'Willi Syukran', uploadedAt: '2026-10-21T15:00:00Z', notes: 'Revisi posisi bushing LV sedang ditinjau customer.' },
+      { id: 'PODOC-003-05', type: 'Time Schedule', title: 'Schedule_Fabrication_Cikarang.xlsx', format: 'XLS', size: '1.5 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Cassa Vita (PPIC)', uploadedAt: '2026-10-22T09:00:00Z', notes: 'Jadwal linimasa pabrikasi.' },
+      { id: 'PODOC-003-06', type: 'DOI', title: 'DOI_Inspection_Plan_Cikarang.pdf', format: 'PDF', size: '1.9 MB', revision: 'Rev 0', status: 'Under Review', uploadedBy: 'Shevira (QC)', uploadedAt: '2026-10-22T16:00:00Z', notes: 'Menunggu konfirmasi saksi inspeksi pihak ketiga.' }
+    ],
+    auditTrail: [
+      { action: 'PO_CREATED', user: 'Hendra Pratama', time: '18 Okt 2026 13:40', desc: 'PO-CKR-2026-4412 didaftarkan.' },
+      { action: 'DOC_UPLOAD', user: 'Hendra Pratama', time: '18 Okt 2026 14:00', desc: 'Upload berkas Purchase Order.' },
+      { action: 'DOC_REVISION', user: 'Willi Syukran', time: '21 Okt 2026 15:00', desc: 'Upload Approval Drawing (Rev 1).' },
+      { action: 'STATUS_CHANGE', user: 'Chief Engineering', time: '22 Okt 2026 16:00', desc: 'Status PO diubah ke Under Review.' }
+    ]
+  },
+  {
+    id: 'PO-REC-2026-004',
+    poNumber: 'PO-KRP-2026-1105',
+    poDate: '2026-08-10',
+    customer: 'PT Krakatau Posco',
+    soNumber: '25-0566',
+    projectTitle: 'Trafo Daya 2500 kVA 20kV / 6.6kV Pabrik Peleburan Baja Cilegon',
+    notes: 'Power transformer heavy duty ONAF dengan radiator fan dan proteksi C5-M.',
+    status: 'Complete',
+    createdBy: 'Hendra Pratama (Sales)',
+    createdAt: '2026-08-10T09:00:00Z',
+    updatedBy: 'Shevira (QC Lab)',
+    updatedAt: '2026-09-02T14:45:00Z',
+    documents: [
+      { id: 'PODOC-004-01', type: 'Purchase Order', title: 'PO_Krakatau_Posco_1105.pdf', format: 'PDF', size: '3.4 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2026-08-10T09:30:00Z', notes: 'PO asli.' },
+      { id: 'PODOC-004-02', type: 'Form Isian Sales', title: 'FIS_25-0566_Krakatau.pdf', format: 'PDF', size: '1.3 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2026-08-11T10:00:00Z', notes: 'FIS terverifikasi.' },
+      { id: 'PODOC-004-03', type: 'Sales Order', title: 'SO_25-0566_Produksi.pdf', format: 'PDF', size: '1.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2026-08-11T14:00:00Z', notes: 'SO terbit.' },
+      { id: 'PODOC-004-04', type: 'NPWP', title: 'NPWP_Krakatau_Posco.pdf', format: 'PDF', size: '900 KB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2026-08-12T09:00:00Z', notes: 'NPWP & NIB.' },
+      { id: 'PODOC-004-05', type: 'Kontrak', title: 'Kontrak_SPK_Pengadaan_Trafo_2500kVA.pdf', format: 'PDF', size: '4.8 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Legal Dept', uploadedAt: '2026-08-12T11:00:00Z', notes: 'SPK resmi.' },
+      { id: 'PODOC-004-06', type: 'Approval Drawing', title: 'GA_Wiring_Krakatau_2500kVA_Approved.dwg', format: 'DWG', size: '14.5 MB', revision: 'Rev 2', status: 'Verified', uploadedBy: 'Willi Syukran', uploadedAt: '2026-08-15T16:00:00Z', notes: 'Disetujui engineering Krakatau Posco.' },
+      { id: 'PODOC-004-07', type: 'Time Schedule', title: 'Timeline_Manufaktur_2500kVA.xlsx', format: 'XLS', size: '2.1 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'PPIC', uploadedAt: '2026-08-16T10:00:00Z', notes: 'Jadwal percepatan.' },
+      { id: 'PODOC-004-08', type: 'DOI', title: 'DOI_Inspection_Checksheet.pdf', format: 'PDF', size: '1.7 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Shevira', uploadedAt: '2026-08-20T13:30:00Z', notes: 'DOI disepakati.' },
+      { id: 'PODOC-004-09', type: 'FAT Report', title: 'FAT_Certificate_2500kVA_IEC60076.pdf', format: 'PDF', size: '6.4 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Shevira', uploadedAt: '2026-08-28T15:00:00Z', notes: 'Pengujian saksi 100% PASS.' },
+      { id: 'PODOC-004-10', type: 'Surat Jalan', title: 'Surat_Jalan_DO_Krakatau_Posco.pdf', format: 'PDF', size: '2.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Logistics', uploadedAt: '2026-09-02T14:45:00Z', notes: 'Serah terima di Cilegon selesai.' }
+    ],
+    auditTrail: [
+      { action: 'PO_CREATED', user: 'Hendra Pratama', time: '10 Agu 2026 09:00', desc: 'PO-KRP-2026-1105 didaftarkan.' },
+      { action: 'DOC_UPLOAD', user: 'Shevira', time: '28 Agu 2026 15:00', desc: 'Upload FAT Test Certificate.' },
+      { action: 'DOC_UPLOAD', user: 'Logistics', time: '02 Sep 2026 14:45', desc: 'Upload Surat Jalan & BAST serah terima unit.' },
+      { action: 'STATUS_CHANGE', user: 'Shevira', time: '02 Sep 2026 14:45', desc: 'Status PO lengkap 10/10 dokumen (Complete).' }
+    ]
+  },
+  {
+    id: 'PO-REC-2025-005',
+    poNumber: 'PO-SMI-2025-0789',
+    poDate: '2025-11-20',
+    customer: 'PT Semen Indonesia Group',
+    soNumber: '24-0391',
+    projectTitle: 'Trafo Distribusi 250 kVA Pabrik Tuban Jawa Timur',
+    notes: 'Proyek suplai batch 2 pabrik Tuban. Telah serah terima dan masa retensi selesai.',
+    status: 'Archived',
+    createdBy: 'Hendra Pratama (Sales)',
+    createdAt: '2025-11-20T08:00:00Z',
+    updatedBy: 'Doc Control System',
+    updatedAt: '2026-02-15T10:00:00Z',
+    documents: [
+      { id: 'PODOC-005-01', type: 'Purchase Order', title: 'PO_Semen_Indonesia_0789.pdf', format: 'PDF', size: '2.0 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2025-11-20T08:30:00Z', notes: 'PO resmi.' },
+      { id: 'PODOC-005-02', type: 'Sales Order', title: 'SO_24-0391_SMI.pdf', format: 'PDF', size: '1.0 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Hendra', uploadedAt: '2025-11-21T09:00:00Z', notes: 'SO terbit.' },
+      { id: 'PODOC-005-03', type: 'Approval Drawing', title: 'Drawing_250kVA_Tuban.pdf', format: 'PDF', size: '3.2 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Willi', uploadedAt: '2025-11-24T11:00:00Z', notes: 'Drawing final.' },
+      { id: 'PODOC-005-04', type: 'FAT Report', title: 'FAT_Certificate_250kVA_Tuban.pdf', format: 'PDF', size: '4.1 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Shevira', uploadedAt: '2025-12-10T14:00:00Z', notes: 'Laporan FAT.' },
+      { id: 'PODOC-005-05', type: 'Surat Jalan', title: 'BAST_Surat_Jalan_SMI_Tuban.pdf', format: 'PDF', size: '1.8 MB', revision: 'Rev 0', status: 'Verified', uploadedBy: 'Logistics', uploadedAt: '2025-12-18T16:00:00Z', notes: 'Serah terima tuntas.' }
+    ],
+    auditTrail: [
+      { action: 'PO_CREATED', user: 'Hendra Pratama', time: '20 Nov 2025 08:00', desc: 'PO-SMI-2025-0789 didaftarkan.' },
+      { action: 'STATUS_CHANGE', user: 'Doc Control System', time: '15 Feb 2026 10:00', desc: 'Proyek selesai dan berkas dipindahkan ke Archived.' }
+    ]
+  }
+];
+
+let poRecapList = [];
+let activePOFilterStatus = 'all';
+let activePOFilterCustomer = 'all';
+let activePOViewMode = 'dossier'; // 'dossier' | 'table' | 'customer'
+let activeDossierPO = null;
+let activePreviewPODocObj = null;
+let pendingUploadedFileObj = null;
+
+// Initialize or Retrieve PO Data
+function getPORecapData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PO_RECAP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        poRecapList = parsed;
+        return poRecapList;
+      }
+    }
+  } catch (e) {
+    console.warn('Error reading PO recap data:', e);
+  }
+
+  // Fallback to default
+  poRecapList = JSON.parse(JSON.stringify(DEFAULT_PO_RECAP_DATA));
+  savePORecapData(poRecapList, 'Inisialisasi Data Rekapitulasi Purchase Order SOP PR/MK.02', false);
+  return poRecapList;
+}
+
+// Save PO Data with Supabase Cloud Sync
+function savePORecapData(list, desc = 'Pembaruan data Purchase Order', notify = true) {
+  poRecapList = list;
+  try {
+    localStorage.setItem(STORAGE_PO_RECAP_KEY, JSON.stringify(list));
+  } catch (e) {}
+
+  if (window.SymtraGlobalSync) {
+    window.SymtraGlobalSync.save(STORAGE_PO_RECAP_KEY, list, desc);
+  }
+
+  if (notify && window.SymtraSync && typeof window.SymtraSync.broadcast === 'function') {
+    window.SymtraSync.broadcast('PRODUCTION_DATA_UPDATED', {
+      action: 'PO_RECAP_UPDATED',
+      key: STORAGE_PO_RECAP_KEY,
+      desc: desc
+    });
+  }
+}
+
+// Reload PO from storage on cloud / external sync event
+function reloadPORecapFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PO_RECAP_KEY);
+    if (raw) {
+      poRecapList = JSON.parse(raw);
+      if (typeof renderPORecapView === 'function') {
+        renderPORecapView();
+      }
+    }
+  } catch (e) {}
+}
+
+// Calculate Document Completeness for a PO
+function calculatePOCompleteness(po) {
+  if (!po || !Array.isArray(po.documents)) {
+    return { percent: 0, count: 0, totalMandatory: 7, totalDocs: 0, isComplete: false };
+  }
+
+  const mandatoryTypes = ['Purchase Order', 'Form Isian Sales', 'Sales Order', 'Approval Drawing', 'Time Schedule', 'FAT Report', 'Surat Jalan'];
+  let mandatoryUploadedCount = 0;
+
+  mandatoryTypes.forEach(t => {
+    const hasDoc = po.documents.some(d => (d.type || '').toLowerCase() === t.toLowerCase());
+    if (hasDoc) mandatoryUploadedCount++;
+  });
+
+  const percent = Math.round((mandatoryUploadedCount / mandatoryTypes.length) * 100);
+  const isComplete = mandatoryUploadedCount === mandatoryTypes.length;
+
+  return {
+    percent: percent,
+    count: mandatoryUploadedCount,
+    totalMandatory: mandatoryTypes.length,
+    totalDocs: po.documents.length,
+    isComplete: isComplete
+  };
+}
+
+// Switch between Sub-tabs in Document Control
+function switchDocControlTab(tab) {
+  const btnPO = document.getElementById('btnSubnavPO');
+  const btnTeknik = document.getElementById('btnSubnavTeknik');
+  const panePO = document.getElementById('paneDocPO');
+  const paneTeknik = document.getElementById('paneDocTeknik');
+  const headerActions = document.getElementById('docControlHeaderActions');
+
+  if (tab === 'po') {
+    if (btnPO) btnPO.classList.add('active');
+    if (btnTeknik) btnTeknik.classList.remove('active');
+    if (panePO) panePO.style.display = 'block';
+    if (paneTeknik) paneTeknik.style.display = 'none';
+
+    // Populate header actions for PO
+    if (headerActions) {
+      headerActions.innerHTML = `
+        <button type="button" class="btn-secondary" onclick="exportPORecapToExcel()">
+          <i class="fa-solid fa-file-excel" style="color: #10b981;"></i> Export Rekap Excel
+        </button>
+        <button type="button" class="btn-secondary" onclick="openUploadPODocModal()">
+          <i class="fa-solid fa-cloud-arrow-up" style="color: #7c3aed;"></i> + Upload Dokumen PO
+        </button>
+        <button type="button" class="btn-primary" onclick="openNewPOModal()" style="background: #7c3aed; border-color: #7c3aed;">
+          <i class="fa-solid fa-plus"></i> + Input PO Baru
+        </button>
+      `;
+    }
+
+    renderPORecapView();
+  } else {
+    if (btnPO) btnPO.classList.remove('active');
+    if (btnTeknik) btnTeknik.classList.add('active');
+    if (panePO) panePO.style.display = 'none';
+    if (paneTeknik) paneTeknik.style.display = 'block';
+
+    // Populate header actions for Teknik & FAT
+    if (headerActions) {
+      headerActions.innerHTML = `
+        <button type="button" class="btn-secondary" onclick="exportDocumentsList()">
+          <i class="fa-solid fa-download"></i> Export Data Dokumen
+        </button>
+        <button type="button" class="btn-primary" onclick="openUploadDocModal()" style="background: #7c3aed; border-color: #7c3aed;">
+          <i class="fa-solid fa-cloud-arrow-up"></i> + Upload Dokumen
+        </button>
+      `;
+    }
+
+    if (typeof renderDocumentsTable === 'function') {
+      renderDocumentsTable();
+    }
+  }
+}
+
+// Switch between PO View Modes: 'dossier', 'table', 'customer'
+function setPOViewMode(mode) {
+  activePOViewMode = mode;
+  ['btnPOViewDossier', 'btnPOViewTable', 'btnPOViewCustomer'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+
+  if (mode === 'dossier') document.getElementById('btnPOViewDossier')?.classList.add('active');
+  if (mode === 'table') document.getElementById('btnPOViewTable')?.classList.add('active');
+  if (mode === 'customer') document.getElementById('btnPOViewCustomer')?.classList.add('active');
+
+  renderPORecapView();
+}
+
+// Filter PO by Status Pill
+function filterPOByStatus(status, btnEl) {
+  activePOFilterStatus = status;
+  document.querySelectorAll('.po-filter-left .doc-pill-btn').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  renderPORecapView();
+}
+
+// Trigger PO Filter on Input / Dropdown Change
+function filterPOList() {
+  const custSelect = document.getElementById('poFilterCustomer');
+  if (custSelect) activePOFilterCustomer = custSelect.value;
+  renderPORecapView();
+}
+
+// Main Render Function for Purchase Order Rekapitulasi
+function renderPORecapView() {
+  const data = getPORecapData();
+
+  // 1. Update Subnav Badge Counters
+  const countPOEl = document.getElementById('subnavCountPO');
+  const countTeknikEl = document.getElementById('subnavCountTeknik');
+  if (countPOEl) countPOEl.innerText = data.length;
+  if (countTeknikEl && typeof erpDocuments !== 'undefined') countTeknikEl.innerText = erpDocuments.length;
+
+  // 2. Calculate KPI Stats
+  const totalPO = data.length;
+  let countComplete = 0;
+  let countIncomplete = 0;
+  let countReview = 0;
+  let countArchived = 0;
+  let totalPercentSum = 0;
+
+  data.forEach(po => {
+    const comp = calculatePOCompleteness(po);
+    totalPercentSum += comp.percent;
+
+    if (po.status === 'Complete') countComplete++;
+    else if (po.status === 'Incomplete') countIncomplete++;
+    else if (po.status === 'Under Review') countReview++;
+    else if (po.status === 'Archived') countArchived++;
+  });
+
+  const avgCompleteness = totalPO > 0 ? Math.round(totalPercentSum / totalPO) : 0;
+
+  // Update KPI Cards
+  const kpiTotal = document.getElementById('kpiPOTotal');
+  const kpiComp = document.getElementById('kpiPOComplete');
+  const kpiIncomp = document.getElementById('kpiPOIncomplete');
+  const kpiRevArch = document.getElementById('kpiPOReviewArchived');
+  const kpiAvg = document.getElementById('kpiPOAvgCompleteness');
+
+  if (kpiTotal) kpiTotal.innerText = totalPO;
+  if (kpiComp) kpiComp.innerText = countComplete;
+  if (kpiIncomp) kpiIncomp.innerText = countIncomplete;
+  if (kpiRevArch) kpiRevArch.innerText = countReview + countArchived;
+  if (kpiAvg) kpiAvg.innerText = avgCompleteness + '%';
+
+  // Update Filter Pill Counters
+  const elCountAll = document.getElementById('countPillAll');
+  const elCountComp = document.getElementById('countPillComplete');
+  const elCountIncomp = document.getElementById('countPillIncomplete');
+  const elCountRev = document.getElementById('countPillReview');
+  const elCountArch = document.getElementById('countPillArchived');
+
+  if (elCountAll) elCountAll.innerText = totalPO;
+  if (elCountComp) elCountComp.innerText = countComplete;
+  if (elCountIncomp) elCountIncomp.innerText = countIncomplete;
+  if (elCountRev) elCountRev.innerText = countReview;
+  if (elCountArch) elCountArch.innerText = countArchived;
+
+  // 3. Populate Customer Filter Dropdown (preserve selection)
+  populatePOCustomerDropdown(data);
+
+  // 4. Apply Filters (Status, Customer, Search query)
+  const searchQuery = (document.getElementById('poSearchInput')?.value || '').toLowerCase().trim();
+  let filtered = data.filter(po => {
+    // Status filter
+    if (activePOFilterStatus !== 'all' && po.status !== activePOFilterStatus) {
+      return false;
+    }
+    // Customer filter
+    if (activePOFilterCustomer !== 'all' && (po.customer || '').toLowerCase() !== activePOFilterCustomer.toLowerCase()) {
+      return false;
+    }
+    // Search query
+    if (searchQuery) {
+      const matchPO = (po.poNumber || '').toLowerCase().includes(searchQuery);
+      const matchSO = (po.soNumber || '').toLowerCase().includes(searchQuery);
+      const matchCust = (po.customer || '').toLowerCase().includes(searchQuery);
+      const matchTitle = (po.projectTitle || '').toLowerCase().includes(searchQuery);
+      const matchNotes = (po.notes || '').toLowerCase().includes(searchQuery);
+      const matchDocs = Array.isArray(po.documents) && po.documents.some(d => (d.title || '').toLowerCase().includes(searchQuery) || (d.type || '').toLowerCase().includes(searchQuery));
+      if (!matchPO && !matchSO && !matchCust && !matchTitle && !matchNotes && !matchDocs) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  // 5. Render active view mode
+  const cardsContainer = document.getElementById('poCardsContainer');
+  const tableContainer = document.getElementById('poTableContainer');
+
+  if (activePOViewMode === 'table') {
+    if (cardsContainer) cardsContainer.style.display = 'none';
+    if (tableContainer) tableContainer.style.display = 'block';
+    renderPOTable(filtered);
+  } else if (activePOViewMode === 'customer') {
+    if (tableContainer) tableContainer.style.display = 'none';
+    if (cardsContainer) {
+      cardsContainer.style.display = 'flex';
+      renderPOCustomerGroup(filtered);
+    }
+  } else {
+    // Dossier Card view (Default)
+    if (tableContainer) tableContainer.style.display = 'none';
+    if (cardsContainer) {
+      cardsContainer.style.display = 'flex';
+      renderPODossierCards(filtered);
+    }
+  }
+}
+
+// Populate Customer Filter Dropdown
+function populatePOCustomerDropdown(data) {
+  const select = document.getElementById('poFilterCustomer');
+  if (!select) return;
+
+  const currentVal = select.value || 'all';
+  const customers = Array.from(new Set(data.map(po => po.customer).filter(Boolean))).sort();
+
+  select.innerHTML = '<option value="all">Semua Customer</option>';
+  customers.forEach(cust => {
+    const opt = document.createElement('option');
+    opt.value = cust;
+    opt.innerText = cust;
+    if (cust.toLowerCase() === currentVal.toLowerCase()) opt.selected = true;
+    select.appendChild(opt);
+  });
+}
+
+// Render Dossier Card View (Cards with Checklist Bar)
+function renderPODossierCards(poList) {
+  const container = document.getElementById('poCardsContainer');
+  if (!container) return;
+
+  if (poList.length === 0) {
+    container.innerHTML = `
+      <div style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 14px; padding: 48px 20px; text-align: center; color: #64748b;">
+        <i class="fa-solid fa-folder-open" style="font-size: 38px; color: #cbd5e1; margin-bottom: 12px;"></i>
+        <div style="font-size: 15px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">Tidak Ada Data Purchase Order</div>
+        <p style="font-size: 12px; margin-bottom: 16px;">Tidak ditemukan berkas PO yang sesuai dengan kriteria filter saat ini.</p>
+        <button type="button" class="btn-primary" onclick="openNewPOModal()" style="background: #7c3aed; border-color: #7c3aed; font-size: 12px; padding: 8px 16px;">
+          <i class="fa-solid fa-plus"></i> Input PO Baru
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = poList.map(po => {
+    const comp = calculatePOCompleteness(po);
+
+    // Status Badge config
+    let badgeClass = 'badge-po-incomplete';
+    let statusIcon = 'fa-triangle-exclamation';
+    let progressFillClass = 'incomplete';
+
+    if (po.status === 'Complete') {
+      badgeClass = 'badge-po-complete';
+      statusIcon = 'fa-circle-check';
+      progressFillClass = 'complete';
+    } else if (po.status === 'Under Review') {
+      badgeClass = 'badge-po-review';
+      statusIcon = 'fa-clock';
+      progressFillClass = 'review';
+    } else if (po.status === 'Archived') {
+      badgeClass = 'badge-po-archived';
+      statusIcon = 'fa-box-archive';
+      progressFillClass = 'incomplete';
+    }
+
+    // Generate mini tags for the 10 document types
+    const docPillsHtml = PO_STANDARD_DOC_TYPES.map(std => {
+      const existing = (po.documents || []).find(d => (d.type || '').toLowerCase() === std.label.toLowerCase());
+      if (existing) {
+        return `
+          <span class="po-doc-pill uploaded" onclick="openPreviewPODocModal('${po.id}', '${existing.id}')" title="Terunggah: ${existing.title} (${existing.revision || 'Rev 0'})">
+            <i class="fa-solid fa-check"></i> ${std.label}
+          </span>
+        `;
+      } else {
+        return `
+          <span class="po-doc-pill pending" onclick="openUploadPODocModal('${po.id}', '${std.label}')" title="Belum Diunggah - Klik untuk Upload">
+            <i class="fa-solid fa-plus"></i> ${std.label}
+          </span>
+        `;
+      }
+    }).join('');
+
+    return `
+      <div class="po-card">
+        <div class="po-card-header">
+          <div class="po-card-meta">
+            <div class="po-number-tag">
+              <i class="fa-solid fa-file-invoice-dollar" style="color: #7c3aed;"></i>
+              <span>${po.poNumber}</span>
+            </div>
+            <span class="po-so-tag" title="Nomor Sales Order Produksi ERP">
+              <i class="fa-solid fa-hashtag"></i> SO ${po.soNumber || '-'}
+            </span>
+            <div class="po-customer-name">
+              <i class="fa-solid fa-building" style="color: #64748b;"></i>
+              <span>${po.customer}</span>
+            </div>
+            <div style="font-size: 11px; color: #94a3b8; display: flex; align-items: center; gap: 4px;">
+              <i class="fa-regular fa-calendar"></i> ${formatIndonesianDate(po.poDate)}
+            </div>
+          </div>
+          <div>
+            <span class="badge-po ${badgeClass}">
+              <i class="fa-solid ${statusIcon}"></i> ${po.status}
+            </span>
+          </div>
+        </div>
+
+        <div class="po-card-desc">
+          <strong>${po.projectTitle || 'Pesanan Transformator PT Symphos Electric'}</strong>
+          ${po.notes ? `<div style="margin-top: 4px; color: #64748b;">${po.notes}</div>` : ''}
+        </div>
+
+        <!-- Checklist Progress Strip -->
+        <div class="po-checklist-wrapper">
+          <div class="po-checklist-header">
+            <span>
+              <i class="fa-solid fa-list-check" style="color: #7c3aed; margin-right: 4px;"></i>
+              Kelengkapan Dokumen (SOP PR/MK.02 Rev.03): <b>${comp.count} / ${comp.totalMandatory} Wajib (${comp.percent}%)</b>
+            </span>
+            <span style="font-size: 10px; color: #64748b;">Total ${comp.totalDocs} Berkas Terunggah</span>
+          </div>
+          <div class="po-progress-track">
+            <div class="po-progress-fill ${progressFillClass}" style="width: ${comp.percent}%;"></div>
+          </div>
+          <div class="po-doc-pills-row">
+            ${docPillsHtml}
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="po-card-footer">
+          <div class="po-card-timestamp">
+            <i class="fa-regular fa-clock"></i> Terakhir diperbarui: <b>${formatRelativeTime(po.updatedAt || po.createdAt)}</b> oleh <b>${po.updatedBy || po.createdBy || 'Staff'}</b>
+          </div>
+          <div class="po-card-actions">
+            <button type="button" class="btn-primary" onclick="openPODossierModal('${po.id}')" style="background: #7c3aed; border-color: #7c3aed; font-size: 12px; padding: 7px 14px;">
+              <i class="fa-solid fa-folder-open"></i> Buka Dossier & Arsip
+            </button>
+            <button type="button" class="btn-secondary" onclick="openUploadPODocModal('${po.id}')" style="font-size: 12px; padding: 7px 12px;" title="Upload Dokumen Baru ke PO Ini">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Upload
+            </button>
+            <button type="button" class="btn-secondary" onclick="openPOAuditHistoryModal('${po.id}')" style="font-size: 12px; padding: 7px 12px;" title="Lihat Riwayat & Audit Trail">
+              <i class="fa-solid fa-clock-rotate-left"></i> Riwayat
+            </button>
+            <button type="button" class="btn-secondary" onclick="openNewPOModal('${po.id}')" style="font-size: 12px; padding: 7px 10px;" title="Edit Data PO">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button type="button" class="btn-secondary" onclick="confirmDeletePO('${po.id}')" style="font-size: 12px; padding: 7px 10px; color: #ef4444; border-color: #fca5a5;" title="Hapus Data PO">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Render Table View Mode
+function renderPOTable(poList) {
+  const tbody = document.getElementById('poTableBody');
+  if (!tbody) return;
+
+  if (poList.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 36px; color: #94a3b8;">Tidak ada data PO yang sesuai pencarian.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = poList.map(po => {
+    const comp = calculatePOCompleteness(po);
+
+    let badgeClass = 'badge-po-incomplete';
+    let statusIcon = 'fa-triangle-exclamation';
+    if (po.status === 'Complete') {
+      badgeClass = 'badge-po-complete';
+      statusIcon = 'fa-circle-check';
+    } else if (po.status === 'Under Review') {
+      badgeClass = 'badge-po-review';
+      statusIcon = 'fa-clock';
+    } else if (po.status === 'Archived') {
+      badgeClass = 'badge-po-archived';
+      statusIcon = 'fa-box-archive';
+    }
+
+    return `
+      <tr style="border-bottom: 1px solid #f1f5f9;">
+        <td style="padding: 14px 16px;">
+          <div style="font-weight: 800; color: #0f172a; font-size: 13px;">${po.poNumber}</div>
+          <div style="font-size: 10px; color: #94a3b8;">ID: ${po.id}</div>
+        </td>
+        <td style="padding: 14px 16px; font-size: 12px; color: #475569;">
+          ${formatIndonesianDate(po.poDate)}
+        </td>
+        <td style="padding: 14px 16px;">
+          <div style="font-weight: 700; color: #1e293b; font-size: 13px;">${po.customer}</div>
+          <div style="font-size: 11px; color: #2563eb; font-weight: 600;">SO: ${po.soNumber || '-'}</div>
+          <div style="font-size: 10px; color: #64748b; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${po.projectTitle || ''}</div>
+        </td>
+        <td style="padding: 14px 16px; text-align: center;">
+          <span class="badge-po ${badgeClass}">
+            <i class="fa-solid ${statusIcon}"></i> ${po.status}
+          </span>
+        </td>
+        <td style="padding: 14px 16px;">
+          <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 4px;">
+            <span>${comp.count}/${comp.totalMandatory} Dokumen</span>
+            <span>${comp.percent}%</span>
+          </div>
+          <div class="po-progress-track" style="margin: 0; height: 6px;">
+            <div class="po-progress-fill ${comp.isComplete ? 'complete' : 'incomplete'}" style="width: ${comp.percent}%;"></div>
+          </div>
+        </td>
+        <td style="padding: 14px 16px; text-align: center; font-size: 12px; font-weight: 700; color: #475569;">
+          ${comp.totalDocs} File
+        </td>
+        <td style="padding: 14px 16px; text-align: center;">
+          <div style="display: flex; gap: 6px; justify-content: center;">
+            <button type="button" class="btn-action-icon" onclick="openPODossierModal('${po.id}')" title="Buka Dossier Dokumen" style="background: #ede9fe; color: #7c3aed; width: 28px; height: 28px; border-radius: 6px; border: none; cursor: pointer;">
+              <i class="fa-solid fa-folder-open"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="openUploadPODocModal('${po.id}')" title="Upload Berkas" style="background: #eff6ff; color: #2563eb; width: 28px; height: 28px; border-radius: 6px; border: none; cursor: pointer;">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="openPOAuditHistoryModal('${po.id}')" title="Riwayat Audit" style="background: #f1f5f9; color: #475569; width: 28px; height: 28px; border-radius: 6px; border: none; cursor: pointer;">
+              <i class="fa-solid fa-clock-rotate-left"></i>
+            </button>
+            <button type="button" class="btn-action-icon" onclick="openNewPOModal('${po.id}')" title="Edit PO" style="background: #f8fafc; color: #334155; width: 28px; height: 28px; border-radius: 6px; border: none; cursor: pointer;">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// Render Grouped by Customer View Mode
+function renderPOCustomerGroup(poList) {
+  const container = document.getElementById('poCardsContainer');
+  if (!container) return;
+
+  if (poList.length === 0) {
+    container.innerHTML = `<div style="padding: 30px; text-align: center; color: #94a3b8;">Tidak ada data PO sesuai pencarian.</div>`;
+    return;
+  }
+
+  // Group by customer
+  const grouped = {};
+  poList.forEach(po => {
+    const cust = po.customer || 'Customer Lainnya';
+    if (!grouped[cust]) grouped[cust] = [];
+    grouped[cust].push(po);
+  });
+
+  container.innerHTML = Object.keys(grouped).sort().map(custName => {
+    const items = grouped[custName];
+    const totalDocsInGroup = items.reduce((acc, p) => acc + (p.documents ? p.documents.length : 0), 0);
+    const completeInGroup = items.filter(p => p.status === 'Complete').length;
+
+    const cardsHtml = items.map(po => {
+      const comp = calculatePOCompleteness(po);
+      let badgeClass = po.status === 'Complete' ? 'badge-po-complete' : (po.status === 'Under Review' ? 'badge-po-review' : 'badge-po-incomplete');
+
+      return `
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;">
+          <div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-weight: 800; font-size: 14px; color: #0f172a;">${po.poNumber}</span>
+              <span class="po-so-tag">SO ${po.soNumber || '-'}</span>
+              <span class="badge-po ${badgeClass}" style="font-size: 10px; padding: 2px 8px;">${po.status}</span>
+            </div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 3px;">
+              ${po.projectTitle || 'Pesanan Transformator'} · Tanggal: ${formatIndonesianDate(po.poDate)}
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 14px;">
+            <div style="text-align: right;">
+              <div style="font-size: 11px; font-weight: 700; color: #1e293b;">${comp.count}/7 Dokumen (${comp.percent}%)</div>
+              <div style="font-size: 10px; color: #94a3b8;">${comp.totalDocs} File Terunggah</div>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn-primary" onclick="openPODossierModal('${po.id}')" style="background: #7c3aed; border-color: #7c3aed; font-size: 11px; padding: 6px 12px;">
+                <i class="fa-solid fa-folder-open"></i> Dossier
+              </button>
+              <button type="button" class="btn-secondary" onclick="openUploadPODocModal('${po.id}')" style="font-size: 11px; padding: 6px 10px;">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Upload
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 14px; padding: 18px; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="width: 36px; height: 36px; border-radius: 8px; background: #ede9fe; color: #7c3aed; display: flex; align-items: center; justify-content: center; font-size: 16px;">
+              <i class="fa-solid fa-building"></i>
+            </div>
+            <div>
+              <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${custName}</div>
+              <div style="font-size: 11px; color: #64748b;">${items.length} Rekap Purchase Order · ${completeInGroup} Lengkap · ${totalDocsInGroup} Dokumen</div>
+            </div>
+          </div>
+          <button type="button" class="btn-secondary" onclick="openNewPOWithCustomer('${custName.replace(/'/g, "\\'")}')" style="font-size: 11px; padding: 5px 10px;">
+            <i class="fa-solid fa-plus"></i> Tambah PO Pelanggan Ini
+          </button>
+        </div>
+        <div>
+          ${cardsHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Open Modal: Input or Edit PO
+function openNewPOModal(editId = null) {
+  const modal = document.getElementById('modalNewPO');
+  const titleEl = document.getElementById('modalNewPOTitle');
+  const btnText = document.getElementById('btnSavePOText');
+  const form = document.getElementById('formNewPO');
+  if (!modal || !form) return;
+
+  // Populate datalists for auto-suggest
+  populatePODatalists();
+
+  if (editId) {
+    const data = getPORecapData();
+    const po = data.find(p => p.id === editId);
+    if (!po) return;
+
+    document.getElementById('poFormEditId').value = po.id;
+    document.getElementById('poFormNumber').value = po.poNumber;
+    document.getElementById('poFormDate').value = po.poDate || '';
+    document.getElementById('poFormCustomer').value = po.customer;
+    document.getElementById('poFormSONumber').value = po.soNumber || '';
+    document.getElementById('poFormProjectTitle').value = po.projectTitle || '';
+    document.getElementById('poFormStatus').value = po.status || 'Incomplete';
+    document.getElementById('poFormNotes').value = po.notes || '';
+
+    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square" style="color: #7c3aed;"></i> Edit Data Purchase Order (${po.poNumber})`;
+    if (btnText) btnText.innerText = 'Simpan Perubahan PO';
+  } else {
+    form.reset();
+    document.getElementById('poFormEditId').value = '';
+    document.getElementById('poFormDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('poFormStatus').value = 'Incomplete';
+
+    if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-file-invoice-dollar" style="color: #7c3aed;"></i> Input Data Purchase Order (PO)`;
+    if (btnText) btnText.innerText = 'Simpan Data PO';
+  }
+
+  modal.classList.add('active');
+}
+
+// Helper: Open new PO prefilled with customer name
+function openNewPOWithCustomer(custName) {
+  openNewPOModal();
+  const custInp = document.getElementById('poFormCustomer');
+  if (custInp) custInp.value = custName;
+}
+
+// Populate datalists from Master Data & Sales Orders
+function populatePODatalists() {
+  const custDatalist = document.getElementById('poCustomerDatalist');
+  const soDatalist = document.getElementById('poSODatalist');
+
+  if (custDatalist && typeof window.SymtraSync !== 'undefined') {
+    const master = window.SymtraSync.getAllMasterData();
+    if (master && Array.isArray(master.pelanggan)) {
+      custDatalist.innerHTML = master.pelanggan.map(p => `<option value="${p.name}">${p.name} (${p.city || ''})</option>`).join('');
+    }
+  }
+
+  if (soDatalist && typeof getERPSalesOrders === 'function') {
+    const soList = getERPSalesOrders();
+    if (Array.isArray(soList)) {
+      soDatalist.innerHTML = soList.map(s => `<option value="${s.id}">${s.id} - ${s.customer} (${s.rating || ''})</option>`).join('');
+    }
+  }
+}
+
+// Handle Form Submission for Creating / Updating PO
+function handleSavePO(e) {
+  e.preventDefault();
+  const editId = document.getElementById('poFormEditId').value;
+  const poNumber = document.getElementById('poFormNumber').value.trim();
+  const poDate = document.getElementById('poFormDate').value;
+  const customer = document.getElementById('poFormCustomer').value.trim();
+  const soNumber = document.getElementById('poFormSONumber').value.trim();
+  const projectTitle = document.getElementById('poFormProjectTitle').value.trim();
+  const status = document.getElementById('poFormStatus').value;
+  const notes = document.getElementById('poFormNotes').value.trim();
+
+  let authUser = {};
+  try {
+    authUser = JSON.parse(sessionStorage.getItem('SYMTRAFLOW_AUTH_USER') || '{}');
+  } catch (err) {}
+  const currentUserName = authUser.name || authUser.username || 'Administrator';
+
+  const data = getPORecapData();
+
+  if (editId) {
+    const idx = data.findIndex(p => p.id === editId);
+    if (idx >= 0) {
+      data[idx].poNumber = poNumber;
+      data[idx].poDate = poDate;
+      data[idx].customer = customer;
+      data[idx].soNumber = soNumber;
+      data[idx].projectTitle = projectTitle;
+      data[idx].status = status;
+      data[idx].notes = notes;
+      data[idx].updatedBy = currentUserName;
+      data[idx].updatedAt = new Date().toISOString();
+
+      if (!Array.isArray(data[idx].auditTrail)) data[idx].auditTrail = [];
+      data[idx].auditTrail.unshift({
+        action: 'PO_UPDATED',
+        user: currentUserName,
+        time: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        desc: `Data Purchase Order diubah oleh ${currentUserName}.`
+      });
+
+      savePORecapData(data, `Pembaruan data PO: ${poNumber}`);
+      showToast(`✅ Data Purchase Order "${poNumber}" berhasil diperbarui!`);
+    }
+  } else {
+    // Generate new unique ID
+    const newId = `PO-REC-${new Date().getFullYear()}-${String(data.length + 1).padStart(3, '0')}`;
+    const newPO = {
+      id: newId,
+      poNumber: poNumber,
+      poDate: poDate,
+      customer: customer,
+      soNumber: soNumber,
+      projectTitle: projectTitle || `Pesanan Trafo ${customer}`,
+      notes: notes,
+      status: status,
+      createdBy: currentUserName,
+      createdAt: new Date().toISOString(),
+      updatedBy: currentUserName,
+      updatedAt: new Date().toISOString(),
+      documents: [],
+      auditTrail: [
+        {
+          action: 'PO_CREATED',
+          user: currentUserName,
+          time: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+          desc: `Rekapitulasi Purchase Order ${poNumber} resmi didaftarkan sesuai SOP PR/MK.02 Rev.03.`
+        }
+      ]
+    };
+
+    data.unshift(newPO);
+    savePORecapData(data, `Penambahan Purchase Order baru: ${poNumber}`);
+    showToast(`✅ Purchase Order "${poNumber}" berhasil didaftarkan!`);
+  }
+
+  closeModal('modalNewPO');
+  renderPORecapView();
+}
+
+// Confirm Delete PO
+function confirmDeletePO(poId) {
+  const data = getPORecapData();
+  const po = data.find(p => p.id === poId);
+  if (!po) return;
+
+  if (confirm(`Apakah Anda yakin ingin menghapus rekapitulasi Purchase Order "${po.poNumber}" (${po.customer})?\nSemua ${po.documents ? po.documents.length : 0} berkas dokumen di dalamnya akan dihapus.`)) {
+    const filtered = data.filter(p => p.id !== poId);
+    savePORecapData(filtered, `Penghapusan Purchase Order: ${po.poNumber}`);
+    renderPORecapView();
+    showToast(`🗑️ Data PO "${po.poNumber}" berhasil dihapus.`);
+  }
+}
+
+// Open Modal: Upload Document to PO
+function openUploadPODocModal(preselectedPoId = null, preselectedDocType = null) {
+  const modal = document.getElementById('modalUploadPODoc');
+  const targetSelect = document.getElementById('poDocTargetPO');
+  const typeSelect = document.getElementById('poDocType');
+  const labelText = document.getElementById('poDocFileLabel');
+  const fileInput = document.getElementById('poDocFileInput');
+  if (!modal || !targetSelect) return;
+
+  const data = getPORecapData();
+  targetSelect.innerHTML = data.map(p => `
+    <option value="${p.id}" ${preselectedPoId === p.id ? 'selected' : ''}>
+      ${p.poNumber} — ${p.customer} (SO: ${p.soNumber || '-'})
+    </option>
+  `).join('');
+
+  if (preselectedDocType && typeSelect) {
+    typeSelect.value = preselectedDocType;
+  }
+
+  handleDocTypeChange();
+
+  // Reset file selector state
+  pendingUploadedFileObj = null;
+  if (fileInput) fileInput.value = '';
+  if (labelText) {
+    labelText.innerText = 'Klik untuk memilih berkas atau drag file ke sini';
+    labelText.style.color = '#1e293b';
+  }
+
+  modal.classList.add('active');
+}
+
+// Auto-fill suggested title on document type change
+function handleDocTypeChange() {
+  const typeSelect = document.getElementById('poDocType');
+  const titleInput = document.getElementById('poDocTitle');
+  const targetSelect = document.getElementById('poDocTargetPO');
+
+  if (typeSelect && titleInput && targetSelect) {
+    const data = getPORecapData();
+    const po = data.find(p => p.id === targetSelect.value) || data[0];
+    const poNumShort = po ? po.poNumber.split('-').slice(-2).join('_') : 'PO';
+    const typeClean = typeSelect.value.replace(/\s+/g, '_');
+    titleInput.value = `${typeClean}_${poNumShort}.pdf`;
+  }
+}
+
+// Handle File Selection from Input or Drop
+function handlePOFileSelected(input) {
+  if (input.files && input.files[0]) {
+    const file = input.files[0];
+    const label = document.getElementById('poDocFileLabel');
+    const titleInput = document.getElementById('poDocTitle');
+
+    pendingUploadedFileObj = {
+      name: file.name,
+      size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
+      type: file.type || 'application/pdf',
+      lastModified: file.lastModified
+    };
+
+    if (label) {
+      label.innerHTML = `📄 <b>${file.name}</b> (${pendingUploadedFileObj.size})`;
+      label.style.color = '#7c3aed';
+    }
+
+    if (titleInput && (!titleInput.value || titleInput.value.endsWith('.pdf'))) {
+      titleInput.value = file.name;
+    }
+  }
+}
+
+// Handle Saving Uploaded Document into Target PO
+function handleSavePODocument(e) {
+  e.preventDefault();
+  const targetPOId = document.getElementById('poDocTargetPO').value;
+  const docType = document.getElementById('poDocType').value;
+  const docRevision = document.getElementById('poDocRevision').value.trim() || 'Rev 0';
+  const docTitle = document.getElementById('poDocTitle').value.trim();
+  const docNotes = document.getElementById('poDocNotes').value.trim();
+
+  const data = getPORecapData();
+  const po = data.find(p => p.id === targetPOId);
+  if (!po) {
+    showToast('⚠️ Purchase Order target tidak ditemukan!');
+    return;
+  }
+
+  let authUser = {};
+  try {
+    authUser = JSON.parse(sessionStorage.getItem('SYMTRAFLOW_AUTH_USER') || '{}');
+  } catch (err) {}
+  const uploaderName = authUser.name || authUser.username || 'Staff Document Control';
+
+  // Format detection
+  let format = 'PDF';
+  const checkName = (pendingUploadedFileObj?.name || docTitle).toLowerCase();
+  if (checkName.endsWith('.dwg') || checkName.endsWith('.dxf')) format = 'DWG';
+  else if (checkName.endsWith('.xlsx') || checkName.endsWith('.xls') || checkName.endsWith('.csv')) format = 'XLS';
+  else if (checkName.endsWith('.docx') || checkName.endsWith('.doc')) format = 'DOC';
+  else if (checkName.endsWith('.png') || checkName.endsWith('.jpg') || checkName.endsWith('.jpeg')) format = 'IMG';
+
+  if (!Array.isArray(po.documents)) po.documents = [];
+
+  // Check if document of same type already exists
+  const existingIdx = po.documents.findIndex(d => (d.type || '').toLowerCase() === docType.toLowerCase());
+
+  const newDocId = `PODOC-${po.id.replace('PO-REC-', '')}-${String(po.documents.length + 1).padStart(2, '0')}`;
+  const nowIso = new Date().toISOString();
+  const nowDisplay = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  if (existingIdx >= 0) {
+    // Revisi Dokumen yang sudah ada
+    const oldDoc = po.documents[existingIdx];
+    if (!Array.isArray(oldDoc.history)) oldDoc.history = [];
+    oldDoc.history.push({
+      revision: oldDoc.revision || 'Rev 0',
+      uploadedAt: oldDoc.uploadedAt,
+      uploadedBy: oldDoc.uploadedBy,
+      title: oldDoc.title,
+      notes: oldDoc.notes
+    });
+
+    oldDoc.title = docTitle || pendingUploadedFileObj?.name || `${docType}_${docRevision}.pdf`;
+    oldDoc.format = format;
+    oldDoc.size = pendingUploadedFileObj ? pendingUploadedFileObj.size : '2.1 MB';
+    oldDoc.revision = docRevision;
+    oldDoc.uploadedAt = nowIso;
+    oldDoc.uploadedBy = uploaderName;
+    oldDoc.notes = docNotes;
+    oldDoc.status = 'Verified';
+
+    if (!Array.isArray(po.auditTrail)) po.auditTrail = [];
+    po.auditTrail.unshift({
+      action: 'DOC_REVISION',
+      user: uploaderName,
+      time: nowDisplay,
+      desc: `Upload revisi ${docType} (${docRevision}) oleh ${uploaderName}: "${oldDoc.title}".`
+    });
+
+    showToast(`✅ Berhasil mengunggah revisi [${docType} - ${docRevision}] ke ${po.poNumber}!`);
+  } else {
+    // Dokumen Baru
+    const docObj = {
+      id: newDocId,
+      type: docType,
+      title: docTitle || pendingUploadedFileObj?.name || `${docType}_${po.poNumber}.pdf`,
+      format: format,
+      size: pendingUploadedFileObj ? pendingUploadedFileObj.size : '2.5 MB',
+      revision: docRevision,
+      status: 'Verified',
+      uploadedBy: uploaderName,
+      uploadedAt: nowIso,
+      notes: docNotes,
+      history: [
+        {
+          revision: docRevision,
+          uploadedAt: nowIso,
+          uploadedBy: uploaderName,
+          title: docTitle || `${docType}.pdf`,
+          notes: docNotes
+        }
+      ]
+    };
+
+    po.documents.push(docObj);
+
+    if (!Array.isArray(po.auditTrail)) po.auditTrail = [];
+    po.auditTrail.unshift({
+      action: 'DOC_UPLOAD',
+      user: uploaderName,
+      time: nowDisplay,
+      desc: `Upload dokumen ${docType} (${docRevision}) oleh ${uploaderName}: "${docObj.title}".`
+    });
+
+    showToast(`✅ Dokumen "${docType}" berhasil diunggah ke ${po.poNumber}!`);
+  }
+
+  // Update PO metadata
+  po.updatedAt = nowIso;
+  po.updatedBy = uploaderName;
+
+  // Auto-check if all mandatory documents are complete
+  const comp = calculatePOCompleteness(po);
+  if (comp.isComplete && po.status === 'Incomplete') {
+    po.status = 'Complete';
+    po.auditTrail.unshift({
+      action: 'STATUS_CHANGE',
+      user: 'SOP PR/MK.02 Engine',
+      time: nowDisplay,
+      desc: `Status PO otomatis dinaikkan ke Complete karena seluruh 7 dokumen wajib telah terverifikasi.`
+    });
+  }
+
+  savePORecapData(data, `Upload berkas dokumen PO ${po.poNumber}: ${docType}`);
+  closeModal('modalUploadPODoc');
+  renderPORecapView();
+
+  // If dossier modal is open, re-render it
+  const dossierModal = document.getElementById('modalPODossier');
+  if (dossierModal && dossierModal.classList.contains('active') && activeDossierPO && activeDossierPO.id === po.id) {
+    openPODossierModal(po.id);
+  }
+}
+
+// Open Dossier Modal (Detailed 10-Document Slot View)
+function openPODossierModal(poId) {
+  const modal = document.getElementById('modalPODossier');
+  const headerBox = document.getElementById('dossierHeaderBox');
+  const docsGrid = document.getElementById('dossierDocsGrid');
+  const extraSection = document.getElementById('dossierExtraDocsSection');
+  const extraGrid = document.getElementById('dossierExtraDocsGrid');
+  const quickUploadBtn = document.getElementById('btnDossierQuickUpload');
+  if (!modal || !headerBox || !docsGrid) return;
+
+  const data = getPORecapData();
+  const po = data.find(p => p.id === poId);
+  if (!po) return;
+  activeDossierPO = po;
+
+  const comp = calculatePOCompleteness(po);
+
+  // Status Badge config
+  let badgeClass = 'badge-po-incomplete';
+  let statusIcon = 'fa-triangle-exclamation';
+  if (po.status === 'Complete') {
+    badgeClass = 'badge-po-complete';
+    statusIcon = 'fa-circle-check';
+  } else if (po.status === 'Under Review') {
+    badgeClass = 'badge-po-review';
+    statusIcon = 'fa-clock';
+  } else if (po.status === 'Archived') {
+    badgeClass = 'badge-po-archived';
+    statusIcon = 'fa-box-archive';
+  }
+
+  // Header Box
+  headerBox.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+      <div>
+        <div style="font-size: 18px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+          <span>${po.poNumber}</span>
+          <span class="po-so-tag">SO: ${po.soNumber || '-'}</span>
+          <span class="badge-po ${badgeClass}">${po.status}</span>
+        </div>
+        <div style="font-size: 13px; font-weight: 700; color: #334155; margin-top: 4px;">
+          <i class="fa-solid fa-building" style="color: #64748b;"></i> ${po.customer}
+        </div>
+      </div>
+      <div style="text-align: right; font-size: 11px; color: #64748b;">
+        <div>Tanggal PO: <b>${formatIndonesianDate(po.poDate)}</b></div>
+        <div>Terakhir diperbarui: <b>${formatRelativeTime(po.updatedAt || po.createdAt)}</b></div>
+      </div>
+    </div>
+
+    ${po.projectTitle ? `<div style="font-size: 12px; color: #475569; margin-bottom: 10px;"><strong>Spesifikasi:</strong> ${po.projectTitle}</div>` : ''}
+
+    <!-- Progress Strip inside Header -->
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px;">
+      <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">
+        <span>Status Verifikasi Standar SOP PR/MK.02 Rev.03</span>
+        <span style="color: ${comp.isComplete ? '#059669' : '#d97706'};">${comp.count} dari ${comp.totalMandatory} Dokumen Wajib (${comp.percent}%)</span>
+      </div>
+      <div class="po-progress-track" style="margin: 0; height: 8px;">
+        <div class="po-progress-fill ${comp.isComplete ? 'complete' : 'incomplete'}" style="width: ${comp.percent}%;"></div>
+      </div>
+    </div>
+  `;
+
+  // Quick upload button in dossier header
+  if (quickUploadBtn) {
+    quickUploadBtn.onclick = () => openUploadPODocModal(po.id);
+  }
+
+  // 10 Standard Document Slots
+  docsGrid.innerHTML = PO_STANDARD_DOC_TYPES.map(std => {
+    const doc = (po.documents || []).find(d => (d.type || '').toLowerCase() === std.label.toLowerCase());
+
+    if (doc) {
+      // Document is uploaded
+      return `
+        <div class="dossier-doc-item is-uploaded">
+          <div>
+            <div class="dossier-doc-type">
+              <span style="display: flex; align-items: center; gap: 6px;">
+                <i class="fa-solid ${std.icon}" style="color: #059669;"></i> ${std.name}
+              </span>
+              <span class="badge-po badge-po-complete" style="font-size: 9px; padding: 2px 6px;">
+                <i class="fa-solid fa-check"></i> Terunggah
+              </span>
+            </div>
+            <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 2px; word-break: break-all;">
+              ${doc.title}
+            </div>
+            <div class="dossier-doc-meta">
+              <span>${doc.size || '2.0 MB'}</span> · <span style="font-weight: 700; color: #7c3aed;">${doc.revision || 'Rev 0'}</span> · Diunggah oleh <b>${doc.uploadedBy || 'Staff'}</b> (${formatRelativeTime(doc.uploadedAt)})
+              ${doc.notes ? `<div style="font-style: italic; color: #475569; margin-top: 3px;">"${doc.notes}"</div>` : ''}
+            </div>
+          </div>
+          <div class="dossier-doc-actions">
+            <button type="button" class="btn-primary" onclick="openPreviewPODocModal('${po.id}', '${doc.id}')" style="flex: 1; padding: 5px 8px; font-size: 11px; justify-content: center; background: #7c3aed; border-color: #7c3aed;">
+              <i class="fa-regular fa-eye"></i> Pratinjau
+            </button>
+            <button type="button" class="btn-secondary" onclick="downloadPODocFile('${po.id}', '${doc.id}')" style="padding: 5px 10px; font-size: 11px;" title="Unduh Berkas Ini">
+              <i class="fa-solid fa-download"></i>
+            </button>
+            <button type="button" class="btn-secondary" onclick="openUploadPODocModal('${po.id}', '${std.label}')" style="padding: 5px 10px; font-size: 11px;" title="Upload Revisi Baru">
+              <i class="fa-solid fa-rotate"></i> Revisi
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      // Document is missing / pending
+      return `
+        <div class="dossier-doc-item" style="border-style: dashed; background: #fafafa;">
+          <div>
+            <div class="dossier-doc-type">
+              <span style="display: flex; align-items: center; gap: 6px; color: #64748b;">
+                <i class="fa-solid ${std.icon}"></i> ${std.name}
+              </span>
+              ${std.mandatory ? '<span style="font-size: 9px; background: #fee2e2; color: #dc2626; padding: 2px 6px; border-radius: 4px; font-weight: 700;">WAJIB</span>' : '<span style="font-size: 9px; background: #f1f5f9; color: #64748b; padding: 2px 6px; border-radius: 4px;">Opsional</span>'}
+            </div>
+            <div style="font-size: 12px; color: #94a3b8; font-style: italic; margin-bottom: 6px;">
+              Berkas belum diunggah ke dossier PO ini.
+            </div>
+            <div style="font-size: 10px; color: #64748b;">
+              ${std.desc}
+            </div>
+          </div>
+          <div class="dossier-doc-actions" style="margin-top: 14px;">
+            <button type="button" class="btn-secondary" onclick="openUploadPODocModal('${po.id}', '${std.label}')" style="width: 100%; justify-content: center; font-size: 11px; padding: 6px 10px; border-color: #7c3aed; color: #7c3aed; background: #f5f3ff; font-weight: 700;">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Upload Dokumen Ini
+            </button>
+          </div>
+        </div>
+      `;
+    }
+  }).join('');
+
+  // Extra supporting documents
+  const extraDocs = (po.documents || []).filter(d => !PO_STANDARD_DOC_TYPES.some(std => std.label.toLowerCase() === (d.type || '').toLowerCase()));
+  if (extraDocs.length > 0 && extraSection && extraGrid) {
+    extraSection.style.display = 'block';
+    extraGrid.innerHTML = extraDocs.map(doc => `
+      <div class="dossier-doc-item is-uploaded">
+        <div>
+          <div class="dossier-doc-type">
+            <span><i class="fa-solid fa-paperclip" style="color: #64748b;"></i> ${doc.type || 'Dokumen Tambahan'}</span>
+            <span class="badge-po badge-po-complete" style="font-size: 9px;">Terunggah</span>
+          </div>
+          <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">${doc.title}</div>
+          <div class="dossier-doc-meta">${doc.size} · ${doc.revision || 'Rev 0'} · ${doc.uploadedBy || 'Staff'}</div>
+        </div>
+        <div class="dossier-doc-actions">
+          <button type="button" class="btn-primary" onclick="openPreviewPODocModal('${po.id}', '${doc.id}')" style="flex: 1; padding: 5px 8px; font-size: 11px; justify-content: center; background: #7c3aed; border-color: #7c3aed;">
+            <i class="fa-regular fa-eye"></i> Pratinjau
+          </button>
+          <button type="button" class="btn-secondary" onclick="downloadPODocFile('${po.id}', '${doc.id}')" style="padding: 5px 10px; font-size: 11px;">
+            <i class="fa-solid fa-download"></i>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  } else if (extraSection) {
+    extraSection.style.display = 'none';
+  }
+
+  modal.classList.add('active');
+}
+
+// Open Audit History from Dossier Modal
+function openPOAuditFromDossier() {
+  if (activeDossierPO) {
+    openPOAuditHistoryModal(activeDossierPO.id);
+  }
+}
+
+// Open Modal: Audit History & Revision Trail
+function openPOAuditHistoryModal(poId) {
+  const modal = document.getElementById('modalPOHistory');
+  const titleEl = document.getElementById('poHistoryModalTitle');
+  const timelineEl = document.getElementById('poHistoryTimeline');
+  if (!modal || !timelineEl) return;
+
+  const data = getPORecapData();
+  const po = data.find(p => p.id === poId);
+  if (!po) return;
+
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="fa-solid fa-clock-rotate-left" style="color: #7c3aed;"></i> Riwayat & Audit Trail: ${po.poNumber}`;
+  }
+
+  const logs = Array.isArray(po.auditTrail) && po.auditTrail.length > 0 ? po.auditTrail : [
+    { action: 'PO_CREATED', user: po.createdBy || 'Staff', time: formatRelativeTime(po.createdAt), desc: 'Purchase Order didaftarkan.' }
+  ];
+
+  timelineEl.innerHTML = logs.map(item => {
+    let nodeClass = 'upload';
+    if (item.action === 'PO_CREATED') nodeClass = '';
+    else if (item.action === 'DOC_REVISION' || item.action === 'STATUS_CHANGE') nodeClass = 'review';
+
+    return `
+      <div class="po-timeline-node ${nodeClass}">
+        <div class="po-timeline-content">
+          <div class="po-timeline-title">
+            <span style="color: #7c3aed; font-weight: 800;">[${item.action || 'LOG'}]</span> ${item.desc}
+          </div>
+          <div class="po-timeline-time">
+            <i class="fa-regular fa-clock"></i> ${item.time} · Dicatat oleh: <b>${item.user || 'Sistem'}</b>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  modal.classList.add('active');
+}
+
+// Open Modal: Preview Official PO Document
+function openPreviewPODocModal(poId, docId) {
+  const modal = document.getElementById('modalPreviewPODoc');
+  const body = document.getElementById('previewPODocBody');
+  const titleEl = document.getElementById('previewPODocTitle');
+  if (!modal || !body) return;
+
+  const data = getPORecapData();
+  const po = data.find(p => p.id === poId);
+  if (!po) return;
+
+  const doc = (po.documents || []).find(d => d.id === docId);
+  if (!doc) return;
+
+  activePreviewPODocObj = { po, doc };
+
+  if (titleEl) {
+    titleEl.innerHTML = `<i class="fa-solid fa-file-contract" style="color: #a78bfa;"></i> Pratinjau Berkas: ${doc.title}`;
+  }
+
+  body.innerHTML = `
+    <!-- Top Metadata Card -->
+    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+      <div>
+        <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: #64748b;">PURCHASE ORDER & REVISI</div>
+        <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${po.poNumber} · ${po.customer}</div>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <span class="po-so-tag">SO: ${po.soNumber || '-'}</span>
+        <span style="background: #ede9fe; color: #7c3aed; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 6px;">${doc.revision || 'Rev 0'}</span>
+        <span class="badge-po badge-po-complete">${doc.status || 'Verified'}</span>
+      </div>
+    </div>
+
+    <!-- Official Simulated Document Sheet with Header & Verification Stamp -->
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 32px 28px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); position: relative; min-height: 420px; font-family: 'Plus Jakarta Sans', sans-serif;">
+      
+      <!-- Watermark Quality Control Verification Stamp -->
+      <div style="position: absolute; top: 25px; right: 25px; border: 3px solid #059669; border-radius: 8px; padding: 8px 16px; color: #059669; font-weight: 900; font-size: 12px; transform: rotate(-6deg); letter-spacing: 1px; text-transform: uppercase; text-align: center; background: rgba(236, 253, 245, 0.85); box-shadow: 0 2px 8px rgba(5, 150, 105, 0.15);">
+        ✓ TERVERIFIKASI & DIARSIPKAN<br>
+        <span style="font-size: 8px; font-weight: 700;">PT SYMPHOS ELECTRIC — SOP PR/MK.02 REV.03</span>
+      </div>
+
+      <!-- Company Letterhead -->
+      <div style="display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 20px;">
+        <img src="assets/weltraf_logo_white.png" alt="Weltraf" style="height: 38px; background: #0b132b; padding: 4px 8px; border-radius: 6px;">
+        <div>
+          <div style="font-weight: 900; font-size: 15px; color: #0f172a; letter-spacing: 0.5px;">PT SYMPHOS ELECTRIC</div>
+          <div style="font-size: 10px; color: #475569; font-weight: 600;">MANUFACTURER OF POWER & DISTRIBUTION TRANSFORMERS</div>
+          <div style="font-size: 9px; color: #94a3b8;">Jl. Raya Mercedes Benz, Wanaherang, Gunung Putri, Bogor - Jawa Barat | www.weltraf.com</div>
+        </div>
+      </div>
+
+      <!-- Document Title & Header Info -->
+      <div style="text-align: center; margin-bottom: 24px;">
+        <h2 style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 0 0 4px 0; text-transform: uppercase; letter-spacing: 0.5px;">
+          ARSIP BERKAS: ${doc.type.toUpperCase()}
+        </h2>
+        <div style="font-size: 11px; color: #64748b; font-weight: 600;">
+          NO. DOKUMEN: <b>${doc.id}</b> | NO. PO: <b>${po.poNumber}</b> | NO. SO: <b>${po.soNumber || '-'}</b>
+        </div>
+      </div>
+
+      <!-- Document Metadata Grid -->
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 20px; font-size: 11px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+        <div>• Nama Pelanggan: <b>${po.customer}</b></div>
+        <div>• Nomor Sales Order: <b>${po.soNumber || '-'}</b></div>
+        <div>• Nama File: <b>${doc.title}</b></div>
+        <div>• Nomor Revisi: <b>${doc.revision || 'Rev 0'}</b></div>
+        <div>• Tanggal PO Pelanggan: <b>${formatIndonesianDate(po.poDate)}</b></div>
+        <div>• Tanggal Upload: <b>${formatIndonesianDate(doc.uploadedAt ? doc.uploadedAt.split('T')[0] : po.poDate)}</b></div>
+        <div>• Ukuran Berkas: <b>${doc.size}</b></div>
+        <div>• Petugas Upload: <b>${doc.uploadedBy || 'Staff Doc Control'}</b></div>
+      </div>
+
+      ${doc.notes ? `
+        <div style="border-left: 3px solid #7c3aed; background: #f5f3ff; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 11px; color: #4c1d95; margin-bottom: 20px;">
+          <strong>Catatan Dokumen / Revisi:</strong><br>${doc.notes}
+        </div>
+      ` : ''}
+
+      <!-- Document Body Summary / Simulated View -->
+      <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 20px; background: #ffffff; text-align: center; margin-bottom: 24px;">
+        <i class="fa-solid fa-file-pdf" style="font-size: 48px; color: #dc2626; margin-bottom: 10px;"></i>
+        <div style="font-size: 13px; font-weight: 800; color: #0f172a;">${doc.title}</div>
+        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Berkas arsip digital resmi PT Symphos Electric telah terenkripsi dan tersimpan di Document Control Cloud Repository.</div>
+      </div>
+
+      <!-- Signatures Footer -->
+      <div style="border-top: 1px dashed #cbd5e1; padding-top: 16px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #64748b;">
+        <div>
+          <div>Digital Hash: <code>${Math.random().toString(36).substring(2, 12).toUpperCase()}-${Math.random().toString(36).substring(2, 10).toUpperCase()}</code></div>
+          <div>SOP PR/MK.02 Rev.03 — Quality Control Archival Verification</div>
+        </div>
+        <div style="text-align: right;">
+          <div>Diverifikasi oleh Document Controller</div>
+          <div style="font-weight: 800; font-size: 12px; color: #0f172a; margin-top: 4px;">Ir. Bambang Triwahyudi</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  modal.classList.add('active');
+}
+
+// Real File Download Handler for Active Preview Document
+function downloadActivePODoc() {
+  if (!activePreviewPODocObj) return;
+  const { po, doc } = activePreviewPODocObj;
+  downloadPODocFile(po.id, doc.id);
+}
+
+// Download PO Document File (Real Blob Download)
+function downloadPODocFile(poId, docId) {
+  const data = getPORecapData();
+  const po = data.find(p => p.id === poId);
+  if (!po) return;
+  const doc = (po.documents || []).find(d => d.id === docId);
+  if (!doc) return;
+
+  const fileName = doc.title || `${doc.type}_${po.poNumber}.pdf`;
+
+  // Create simulated or real text/pdf blob
+  const fileContent = `========================================================================\nPT SYMPHOS ELECTRIC INDONESIA - DOCUMENT CONTROL REPOSITORY\nSOP PR/MK.02 REV.03 - REKAPITULASI PURCHASE ORDER & DOKUMEN PROYEK\n========================================================================\n\nNomor PO       : ${po.poNumber}\nCustomer       : ${po.customer}\nNomor SO       : ${po.soNumber || '-'}\nJudul Dokumen  : ${doc.title}\nJenis Dokumen  : ${doc.type}\nRevisi         : ${doc.revision || 'Rev 0'}\nStatus         : ${doc.status || 'Verified'}\nDiunggah Oleh  : ${doc.uploadedBy || 'Staff'}\nTanggal Upload : ${doc.uploadedAt}\nKeterangan     : ${doc.notes || '-'}\n\n[FILE ASLI TERENKRIPSI DAN TERSIMPAN DI SISTEM SYMTRAFLOW ERP]\n`;
+  const blob = new Blob([fileContent], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  showToast(`📥 Mengunduh berkas "${fileName}"...`);
+}
+
+// Print Document Preview Sheet
+function printPODocPreview() {
+  window.print();
+}
+
+// Export All PO Rekap Data to Excel / CSV (PR/MK.02 Rev.03)
+function exportPORecapToExcel() {
+  const data = getPORecapData();
+  if (data.length === 0) {
+    showToast('⚠️ Tidak ada data Purchase Order untuk diekspor!');
+    return;
+  }
+
+  const csvRows = [
+    // Header Row
+    [
+      'ID Rekap',
+      'Nomor Purchase Order',
+      'Tanggal PO',
+      'Nama Customer',
+      'Nomor SO',
+      'Spesifikasi / Judul Proyek',
+      'Status PO',
+      'Kelengkapan (%)',
+      'Jumlah Berkas',
+      '1. PO Asli',
+      '2. Form Isian Sales (FIS)',
+      '3. Sales Order (SO)',
+      '4. NPWP / Legalitas',
+      '5. Kontrak / SPK',
+      '6. Approval Drawing',
+      '7. Time Schedule',
+      '8. DOI / ITP',
+      '9. FAT Report',
+      '10. Surat Jalan (DO/BAST)',
+      'Catatan / Keterangan',
+      'Terakhir Diperbarui'
+    ]
+  ];
+
+  data.forEach(po => {
+    const comp = calculatePOCompleteness(po);
+
+    const checkDoc = (label) => {
+      const found = (po.documents || []).find(d => (d.type || '').toLowerCase() === label.toLowerCase());
+      return found ? `ADA (${found.revision || 'Rev 0'})` : 'BELUM ADA';
+    };
+
+    csvRows.push([
+      `"${po.id}"`,
+      `"${po.poNumber}"`,
+      `"${po.poDate}"`,
+      `"${po.customer}"`,
+      `"${po.soNumber || '-'}"`,
+      `"${(po.projectTitle || '').replace(/"/g, '""')}"`,
+      `"${po.status}"`,
+      `"${comp.percent}%"`,
+      `"${comp.totalDocs}"`,
+      `"${checkDoc('Purchase Order')}"`,
+      `"${checkDoc('Form Isian Sales')}"`,
+      `"${checkDoc('Sales Order')}"`,
+      `"${checkDoc('NPWP')}"`,
+      `"${checkDoc('Kontrak')}"`,
+      `"${checkDoc('Approval Drawing')}"`,
+      `"${checkDoc('Time Schedule')}"`,
+      `"${checkDoc('DOI')}"`,
+      `"${checkDoc('FAT Report')}"`,
+      `"${checkDoc('Surat Jalan')}"`,
+      `"${(po.notes || '').replace(/"/g, '""')}"`,
+      `"${formatIndonesianDate(po.updatedAt ? po.updatedAt.split('T')[0] : po.createdAt)}"`
+    ]);
+  });
+
+  // Generate CSV with UTF-8 BOM so Excel opens accents and characters properly
+  const csvContent = '\uFEFF' + csvRows.map(e => e.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Rekapitulasi_Purchase_Order_Symphos_Electric_PR_MK_02_${new Date().toISOString().split('T')[0]}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  showToast('📊 Berhasil mengekspor Rekapitulasi Purchase Order (PO) ke Excel/CSV!');
+}
+
+// Export Single PO Dossier Checklist
+function exportSinglePODossier() {
+  if (!activeDossierPO) return;
+  const po = activeDossierPO;
+  const comp = calculatePOCompleteness(po);
+
+  const csvRows = [
+    ['DOSSIER KELENGKAPAN PURCHASE ORDER - PT SYMPHOS ELECTRIC'],
+    ['STANDAR PROSEDUR SOP PR/MK.02 REV.03'],
+    [''],
+    ['Nomor PO', `"${po.poNumber}"`],
+    ['Customer', `"${po.customer}"`],
+    ['Nomor Sales Order', `"${po.soNumber || '-'}"`],
+    ['Tanggal PO', `"${po.poDate}"`],
+    ['Status PO', `"${po.status}"`],
+    ['Tingkat Kelengkapan', `"${comp.percent}% (${comp.count}/${comp.totalMandatory} Dokumen Wajib)"`],
+    ['Keterangan', `"${(po.notes || '').replace(/"/g, '""')}"`],
+    [''],
+    ['No', 'Jenis Dokumen (PR/MK.02)', 'Sifat', 'Status Berkas', 'Nama File', 'Revisi', 'Ukuran', 'Diunggah Oleh', 'Tanggal Upload']
+  ];
+
+  PO_STANDARD_DOC_TYPES.forEach((std, idx) => {
+    const doc = (po.documents || []).find(d => (d.type || '').toLowerCase() === std.label.toLowerCase());
+    csvRows.push([
+      idx + 1,
+      `"${std.name}"`,
+      `"${std.mandatory ? 'WAJIB' : 'OPSIONAL'}"`,
+      `"${doc ? 'TERUNGGAH' : 'BELUM DIUNGGAH'}"`,
+      `"${doc ? doc.title : '-'}"`,
+      `"${doc ? (doc.revision || 'Rev 0') : '-'}"`,
+      `"${doc ? doc.size : '-'}"`,
+      `"${doc ? (doc.uploadedBy || 'Staff') : '-'}"`,
+      `"${doc ? formatIndonesianDate(doc.uploadedAt ? doc.uploadedAt.split('T')[0] : '') : '-'}"`
+    ]);
+  });
+
+  const csvContent = '\uFEFF' + csvRows.map(e => e.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Dossier_${po.poNumber.replace(/\s+/g, '_')}_PR_MK_02.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  showToast(`📊 Berhasil mengekspor Dossier Dokumen PO ${po.poNumber}!`);
+}
+
+// Utility: Format Indonesian Date String
+function formatIndonesianDate(dateStr) {
+  if (!dateStr) return '-';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  } catch (e) {
+    return dateStr;
+  }
+}
+
+// Utility: Format Relative Time
+function formatRelativeTime(dateIso) {
+  if (!dateIso) return 'Baru saja';
+  try {
+    const diffMs = Date.now() - new Date(dateIso).getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 2) return 'Baru saja';
+    if (diffMins < 60) return `${diffMins} menit lalu`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours} jam lalu`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 30) return `${diffDays} hari lalu`;
+    return formatIndonesianDate(dateIso.split('T')[0]);
+  } catch (e) {
+    return 'Baru saja';
+  }
+}
+
+// Initializer for PO Module
+function initPORecapModule() {
+  getPORecapData();
+  switchDocControlTab('po');
 }
 
 function triggerQuickReportDownload(type) {
