@@ -2436,7 +2436,7 @@ function updateSupabaseStatusDisplay() {
   const navLabel = document.getElementById('navRealtimeLabel');
   const navDot = document.getElementById('navPulseDot');
   if (navLabel) {
-    navLabel.innerText = isConnected ? 'Cloud Sync: Online' : 'Cloud Sync: Offline';
+    navLabel.innerText = isConnected ? 'Cloud Sync : Online' : 'Cloud Sync : Offline';
   }
   if (navDot) {
     navDot.style.background = isConnected ? '#10b981' : '#f59e0b';
@@ -3495,8 +3495,9 @@ function handleLogin(e) {
       navAvatar.style.display = 'block';
       if (navAvatarIcon) navAvatarIcon.style.display = 'none';
     } else if (navAvatar) {
-      navAvatar.style.display = 'none';
-      if (navAvatarIcon) navAvatarIcon.style.display = '';
+      navAvatar.src = 'assets/dashboard_user_avatar.jpg';
+      navAvatar.style.display = 'block';
+      if (navAvatarIcon) navAvatarIcon.style.display = 'none';
     }
 
     // Default to Dashboard view
@@ -6623,6 +6624,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const navAvatarIcon = document.getElementById('navUserAvatarIcon');
     if (navAvatar && authUser.avatar) {
       navAvatar.src = authUser.avatar;
+      navAvatar.style.display = 'block';
+      if (navAvatarIcon) navAvatarIcon.style.display = 'none';
+    } else if (navAvatar) {
+      navAvatar.src = 'assets/dashboard_user_avatar.jpg';
       navAvatar.style.display = 'block';
       if (navAvatarIcon) navAvatarIcon.style.display = 'none';
     }
