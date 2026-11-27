@@ -267,7 +267,34 @@ let progressChartInstance = null;
 let isSimulating = false;
 let simulationTimer = null;
 
-// ===== MOBILE SIDEBAR TOGGLE =====
+// ===== SIDEBAR TOGGLE & VISIBILITY =====
+function toggleSidebarMenu() {
+  const sidebar  = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (window.innerWidth <= 768) {
+    if (sidebar && sidebar.classList.contains('mobile-open')) {
+      closeMobileSidebar();
+    } else {
+      openMobileSidebar();
+    }
+  } else {
+    // Desktop: on full-width dashboard, toggle sidebar drawer overlay
+    if (document.body.classList.contains('dashboard-fullwidth')) {
+      document.body.classList.toggle('sidebar-toggled');
+      if (backdrop) {
+        if (document.body.classList.contains('sidebar-toggled')) {
+          backdrop.classList.add('active');
+        } else {
+          backdrop.classList.remove('active');
+        }
+      }
+    } else {
+      // On other modules, toggle desktop collapse
+      document.body.classList.toggle('sidebar-desktop-collapsed');
+    }
+  }
+}
+
 function openMobileSidebar() {
   const sidebar  = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
@@ -275,11 +302,13 @@ function openMobileSidebar() {
   if (backdrop) backdrop.classList.add('active');
   document.body.style.overflow = 'hidden';
 }
+
 function closeMobileSidebar() {
   const sidebar  = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
   if (sidebar)  sidebar.classList.remove('mobile-open');
   if (backdrop) backdrop.classList.remove('active');
+  document.body.classList.remove('sidebar-toggled');
   document.body.style.overflow = '';
 }
 
@@ -3655,6 +3684,18 @@ function switchMainTab(tabName) {
   try {
     sessionStorage.setItem('SYMTRAFLOW_ACTIVE_TAB', tabName);
   } catch(e) {}
+
+  // Handle Full-width Dashboard vs Module Sidebar Visibility
+  // Di Dashboard: tampilan full-width (navbar samping tersembunyi)
+  // Ketika klik Monitoring Produksi, Document Control, Proyek, dll: navbar samping baru muncul
+  if (tabName === 'dashboard') {
+    document.body.classList.add('dashboard-fullwidth');
+    document.body.classList.remove('sidebar-desktop-collapsed');
+  } else {
+    document.body.classList.remove('dashboard-fullwidth');
+  }
+  closeMobileSidebar();
+
   // Access control check: Only Super Admin can access Master Data
   if (tabName === 'master-data') {
     let authUser = null;

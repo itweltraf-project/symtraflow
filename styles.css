@@ -93,7 +93,7 @@ body {
   flex-direction: column;
   flex-shrink: 0;
   z-index: 100;
-  transition: width var(--transition-normal);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), width var(--transition-normal);
   position: fixed;
   top: 0;
   bottom: 0;
@@ -365,6 +365,50 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  transition: margin-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==========================================================================
+   FULL-WIDTH DASHBOARD (SIDEBAR HIDDEN ON DASHBOARD)
+   ========================================================================== */
+body.dashboard-fullwidth .sidebar {
+  transform: translateX(-100%);
+  box-shadow: none;
+}
+
+body.dashboard-fullwidth .main-wrapper {
+  margin-left: 0 !important;
+  width: 100% !important;
+}
+
+/* Drawer toggle on Dashboard if user clicks hamburger button */
+body.dashboard-fullwidth.sidebar-toggled .sidebar {
+  transform: translateX(0) !important;
+  box-shadow: 10px 0 35px rgba(0, 0, 0, 0.35);
+  z-index: 250;
+}
+
+body.dashboard-fullwidth.sidebar-toggled .sidebar-backdrop {
+  display: block;
+  z-index: 240;
+}
+
+/* Normal Mode: When viewing Monitoring Produksi, Document Control, Proyek, Produksi, etc. */
+body:not(.dashboard-fullwidth) .sidebar {
+  transform: translateX(0);
+}
+
+body:not(.dashboard-fullwidth) .main-wrapper {
+  margin-left: 240px;
+}
+
+/* Optional desktop collapse toggle on other modules */
+body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .sidebar {
+  transform: translateX(-100%);
+}
+
+body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
+  margin-left: 0 !important;
 }
 
 /* Top Navbar */
