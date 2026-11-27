@@ -3540,13 +3540,13 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
   margin: 0;
 }
 
-/* Two Big Module Cards */
+/* Three Module Cards */
 .portal-cards-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
   width: 100%;
-  max-width: 1020px;
+  max-width: 1240px;
   margin-bottom: 24px;
 }
 
@@ -3609,6 +3609,30 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
   pointer-events: none;
 }
 
+/* Card 3: Green/Emerald theme for Kalkulasi SMART */
+.portal-card-green {
+  background: linear-gradient(135deg, #ffffff 52%, #ecfdf5 100%);
+  border: 1.5px solid #a7f3d0;
+  box-shadow: 0 10px 30px -8px rgba(5, 150, 105, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+}
+
+.portal-card-green:hover {
+  transform: translateY(-5px);
+  border-color: #34d399;
+  box-shadow: 0 20px 40px -10px rgba(5, 150, 105, 0.18), 0 8px 16px -4px rgba(15, 23, 42, 0.06);
+}
+
+.portal-card-glow-green {
+  position: absolute;
+  top: -50px;
+  right: -50px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(167, 243, 208, 0.45) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+}
+
 /* Card Body Layout */
 .portal-card-body {
   position: relative;
@@ -3649,6 +3673,11 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
 .portal-card-icon-box.purple {
   background: #f3e8ff;
   color: #7c3aed;
+}
+
+.portal-card-icon-box.green {
+  background: #d1fae5;
+  color: #059669;
 }
 
 .portal-card-title {
@@ -3699,6 +3728,11 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
   box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35);
 }
 
+.portal-btn-arrow-circle.green {
+  background: #059669;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.35);
+}
+
 .portal-module-card:hover .portal-btn-arrow-circle {
   transform: translateX(4px);
 }
@@ -3722,6 +3756,10 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
 
 .portal-card-btn-action.purple .portal-btn-text {
   color: #7c3aed;
+}
+
+.portal-card-btn-action.green .portal-btn-text {
+  color: #059669;
 }
 
 /* Card Right Photo with Mask */
@@ -4011,7 +4049,7 @@ body.sidebar-desktop-collapsed:not(.dashboard-fullwidth) .main-wrapper {
 }
 
 /* Responsiveness for Portal */
-@media (max-width: 1024px) {
+@media (max-width: 1160px) {
   .portal-cards-grid {
     grid-template-columns: 1fr;
     max-width: 580px;

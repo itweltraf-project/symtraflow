@@ -3730,6 +3730,7 @@ function switchMainTab(tabName) {
     'project-pt': 'menuSubRiwayat',
     'riwayat': 'menuSubRiwayat',
     'document-control': 'menuDocumentControl',
+    'smart': 'menuSmart',
     'laporan': 'menuLaporan',
     'pengaturan': 'menuPengaturan'
   };
@@ -3774,6 +3775,7 @@ function switchMainTab(tabName) {
     'project-pt': 'viewProjectPT',
     'riwayat': 'viewRiwayatProduksi',
     'document-control': 'viewDocumentControl',
+    'smart': 'viewSmart',
     'proyek': 'viewProyekSO',
     'pengiriman': 'viewPengiriman',
     'master-data': 'viewMasterData',
@@ -3793,6 +3795,7 @@ function switchMainTab(tabName) {
     'viewPengiriman',
     'viewMasterData',
     'viewDocumentControl',
+    'viewSmart',
     'viewLaporan'
   ];
 
@@ -3861,6 +3864,7 @@ function switchMainTab(tabName) {
     'project-pt': 'Monitoring Produksi (Hierarki PT)',
     'riwayat': 'Riwayat Produksi',
     'document-control': 'Document Control',
+    'smart': 'Kalkulasi & Final Test Trafo (SMART)',
     'proyek': 'Proyek (Sales Order)',
     'pengiriman': 'Pengiriman',
     'master-data': 'Master Data',
@@ -3881,6 +3885,7 @@ function switchMainTab(tabName) {
     'project-pt': 'Hierarki dan pemantauan pengerjaan proyek trafo per perusahaan',
     'riwayat': 'Rekapitulasi arsip proyek perusahaan (PT) transformator yang telah selesai 100% fabrikasi',
     'document-control': 'Kelola dan akses dokumen proyek, gambar teknik, sertifikat, dan dokumen terkait.',
+    'smart': 'Sistem perhitungan uji rutin seketika: rasio TTR, tahanan belitan, rugi P0/Pk, impedansi, dan test report.',
     'proyek': 'Daftar seluruh pesanan sales order dan status pengerjaan',
     'pengiriman': 'Pelacakan ekspedisi dan status pengiriman trafo ke pelanggan',
     'master-data': 'Database spesifikasi teknis, data customer, material, dan PIC',
@@ -3918,6 +3923,14 @@ function switchMainTab(tabName) {
   }
 
   closeMobileSidebar();
+}
+
+// SMART Frame Helper: change preset or reload
+function reloadSmartFrame(preset) {
+  const frame = document.getElementById('smartFrame');
+  if (frame) {
+    frame.src = 'smart.html' + (preset ? '#' + preset : '');
+  }
 }
 
 // Toggle Produksi Dropdown Menu

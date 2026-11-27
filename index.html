@@ -150,6 +150,12 @@
         <i class="fa-solid fa-chevron-right arrow"></i>
       </button>
 
+      <button class="menu-item" data-tab="smart" id="menuSmart" onclick="switchMainTab('smart')">
+        <i class="fa-solid fa-calculator"></i>
+        <span>Kalkulasi SMART</span>
+        <span style="font-size: 9px; background: #059669; color: #fff; padding: 2px 6px; border-radius: 10px; margin-left: auto;">QC/QE</span>
+      </button>
+
       <button class="menu-item" data-tab="master-data" id="menuMasterData" onclick="switchMainTab('master-data')">
         <i class="fa-regular fa-rectangle-list"></i>
         <span>Master Data</span>
@@ -385,6 +391,33 @@
               </div>
             </div>
 
+            <!-- Card 3: Kalkulasi SMART (Final Test Routine) -->
+            <div class="portal-module-card portal-card-green" onclick="switchMainTab('smart')" id="cardModuleSmart">
+              <div class="portal-card-glow-green"></div>
+              <div class="portal-card-body">
+                <div class="portal-card-left">
+                  <div class="portal-card-icon-box green">
+                    <i class="fa-solid fa-calculator"></i>
+                  </div>
+                  <h2 class="portal-card-title">Kalkulasi SMART</h2>
+                  <p class="portal-card-desc">
+                    Sistem perhitungan uji rutin trafo seketika: rasio TTR, tahanan belitan, rugi P0/Pk, impedansi, keputusan OK/NG, dan cetak Test Report resmi.
+                  </p>
+                  <div class="portal-card-btn-action green">
+                    <div class="portal-btn-arrow-circle green">
+                      <i class="fa-solid fa-arrow-right"></i>
+                    </div>
+                    <span class="portal-btn-text">
+                      Masuk ke<br><strong>Kalkulasi SMART</strong>
+                    </span>
+                  </div>
+                </div>
+                <div class="portal-card-right">
+                  <img src="assets/dashboard_smart_calc.jpg" alt="Kalkulasi SMART" class="portal-card-photo">
+                </div>
+              </div>
+            </div>
+
           </div>
 
           <!-- Bottom Features Strip (Exact 4 items from reference image) -->
@@ -409,6 +442,44 @@
               <span>Dukungan 24/7</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- ================= VIEW SMART: SISTEM PERHITUNGAN & FINAL TEST TRAFO (SMART) ================= -->
+      <div class="view-section" id="viewSmart">
+        <!-- Control Header Bar for SMART -->
+        <div style="display:flex; justify-content:space-between; align-items:center; background:#ffffff; border:1px solid var(--border-color); border-radius:var(--radius-lg); padding:12px 18px; margin-bottom:14px; box-shadow:var(--shadow-sm); flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div style="width:36px; height:36px; background:#ecfdf5; color:#059669; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:17px; box-shadow:0 2px 6px rgba(5,150,105,0.15);">
+              <i class="fa-solid fa-calculator"></i>
+            </div>
+            <div>
+              <div style="font-size:14px; font-weight:800; color:#0f172a; line-height:1.2;">SMART · Sistem Kalkulasi Final Test</div>
+              <div style="font-size:11px; color:#64748b;">Seketika · Mudah · Akurat · Rapi · Terstandar (QC & QE Routine Test)</div>
+            </div>
+            <span style="font-size:11px; background:#f8fafc; color:#475569; padding:4px 10px; border-radius:6px; border:1px solid #e2e8f0; font-weight:600; display:inline-flex; align-items:center; gap:5px;">
+              <i class="fa-solid fa-certificate" style="color:#059669;"></i> IEC 60076 · IEEE C57 · SPLN D3.002
+            </span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" onclick="reloadSmartFrame('contoh-50hz')" style="font-size:12px; padding:6px 12px; border-radius:6px; display:inline-flex; align-items:center; gap:6px;">
+              <i class="fa-solid fa-bolt" style="color:#d97706;"></i> 5000 kVA (50 Hz)
+            </button>
+            <button type="button" class="btn-secondary" onclick="reloadSmartFrame('contoh-60hz')" style="font-size:12px; padding:6px 12px; border-radius:6px; display:inline-flex; align-items:center; gap:6px;">
+              <i class="fa-solid fa-bolt" style="color:#2563eb;"></i> 5000 kVA (60 Hz)
+            </button>
+            <button type="button" class="btn-secondary" onclick="reloadSmartFrame('kosong')" style="font-size:12px; padding:6px 12px; border-radius:6px; display:inline-flex; align-items:center; gap:6px;">
+              <i class="fa-solid fa-file-circle-plus" style="color:#059669;"></i> Form Baru
+            </button>
+            <a href="smart.html" target="_blank" class="btn-primary" style="font-size:12px; padding:6px 14px; border-radius:6px; text-decoration:none; display:inline-flex; align-items:center; gap:6px; background:#059669; border-color:#059669; box-shadow:0 2px 6px rgba(5,150,105,0.25);">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Fullscreen / Tablet
+            </a>
+          </div>
+        </div>
+
+        <!-- Embedded Interactive SMART Application Frame -->
+        <div style="width:100%; height:calc(100vh - 165px); min-height:860px; border-radius:14px; overflow:hidden; border:1px solid var(--border-color); box-shadow:var(--shadow-sm); background:#ffffff;">
+          <iframe id="smartFrame" src="smart.html" style="width:100%; height:100%; border:none; display:block;" title="Aplikasi SMART Kalkulasi Final Test"></iframe>
         </div>
       </div>
 
