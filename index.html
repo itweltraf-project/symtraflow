@@ -191,7 +191,7 @@
         <!-- Live Realtime Status -->
         <div class="realtime-status" id="navRealtimeStatus" onclick="openSupabaseModal()" style="cursor: pointer;" title="Klik untuk cek status & konfigurasi sinkronisasi cloud global">
           <span class="pulse-dot" id="navPulseDot"></span>
-          <span id="navRealtimeLabel">Cloud Sync : Online</span>
+          <span id="navRealtimeLabel">Cloud Sync : Offline</span>
         </div>
 
         <!-- Digital Clock / Date -->
@@ -2628,6 +2628,25 @@
           <div class="form-group">
             <label class="form-label">Supabase Anon Key</label>
             <input type="password" class="form-input" id="inpSupabaseKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." required>
+          </div>
+
+          <!-- Divider: Transfer & Backup Data Mandiri (JSON) -->
+          <div style="margin: 18px 0 10px 0; border-top: 1px dashed var(--border-color); padding-top: 14px;">
+            <div style="font-weight: 700; font-size: 13px; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-file-export" style="color: var(--color-primary);"></i> Transfer & Backup Data Mandiri (JSON)
+            </div>
+            <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.4;">
+              Gunakan fitur ini untuk mengekspor seluruh data proyek, PO, trafo, SO & SMART dari laptop ini ke file JSON, lalu impor ke komputer lain seketika.
+            </div>
+            <div style="display: flex; gap: 10px;">
+              <button type="button" class="btn-secondary" onclick="exportSymtraflowData()" style="flex: 1; justify-content: center; font-size: 12px; padding: 8px 12px; font-weight: 600;">
+                <i class="fa-solid fa-download" style="color: var(--color-primary);"></i> Ekspor Data (JSON)
+              </button>
+              <label class="btn-secondary" style="flex: 1; justify-content: center; font-size: 12px; padding: 8px 12px; font-weight: 600; cursor: pointer; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-upload" style="color: #10b981;"></i> Impor Data (JSON)
+                <input type="file" id="inpImportSymtraflowJson" accept=".json" onchange="importSymtraflowData(event)" style="display: none;">
+              </label>
+            </div>
           </div>
         </div>
         <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">

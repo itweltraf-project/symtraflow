@@ -1358,7 +1358,14 @@ $('impFile').onchange=async()=>{
 // ===== Login per pengguna (nama + PIN) =====
 let USERS=[],ME=null;
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const lsSet=(k,v)=>{
+  try{
+    localStorage.setItem(k,JSON.stringify(v));
+    if(window.parent && window.parent.SymtraGlobalSync && typeof window.parent.SymtraGlobalSync.save === 'function' && window.parent.SymtraGlobalSync.isConfigured()){
+      window.parent.SymtraGlobalSync.save(k, v, 'Pembaruan SMART ' + k);
+    }
+  }catch(e){}
+};
 const isQE=()=>!!(ME&&ME.role==='qe');
 const ROLE={qc:'QC',qe:'QE'};
 async function hashPin(name,pin){const t='smart|'+name+'|'+pin;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch(e){let h=5381;for(const c of t)h=((h<<5)+h+c.charCodeAt(0))|0;return 'x'+(h>>>0).toString(16);}}

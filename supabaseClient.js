@@ -186,7 +186,10 @@ window.SymtraGlobalSync = {
       'SYMTRAFLOW_ERP_SHIPMENTS_V1',
       'SYMTRAFLOW_MASTER_DATA_V2',
       'SYMTRAFLOW_USERS_V2',
-      'SYMTRAFLOW_PO_RECAP_V1'
+      'SYMTRAFLOW_PO_RECAP_V1',
+      'smart-settings',
+      'smart-users2',
+      'smart-log'
     ];
 
     for (const key of keysToSync) {

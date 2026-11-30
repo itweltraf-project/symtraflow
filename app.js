@@ -2586,6 +2586,99 @@ function saveSupabaseConfig(e) {
   }
 }
 
+// Export all Symtraflow data to a JSON backup file
+function exportSymtraflowData() {
+  try {
+    const keys = [
+      'SYMTRAFLOW_PT_PROJECTS',
+      'SYMTRAFLOW_UNITS_DATA_V7',
+      'SYMTRAFLOW_ERP_SALES_ORDERS_V2',
+      'SYMTRAFLOW_FAT_SCHEDULES_V3',
+      'SYMTRAFLOW_MONITORING_MATERIALS_V1',
+      'SYMTRAFLOW_ERP_PRODUKSI_UNITS_V1',
+      'SYMTRAFLOW_ERP_SHIPMENTS_V1',
+      'SYMTRAFLOW_MASTER_DATA_V2',
+      'SYMTRAFLOW_USERS_V2',
+      'SYMTRAFLOW_PO_RECAP_V1',
+      'smart-settings',
+      'smart-users2',
+      'smart-log'
+    ];
+    const exportBundle = {
+      _app: 'Symtraflow ERP',
+      _exportedAt: new Date().toISOString(),
+      _version: '2.5.0',
+      data: {}
+    };
+    keys.forEach(k => {
+      const v = localStorage.getItem(k);
+      if (v) {
+        try {
+          exportBundle.data[k] = JSON.parse(v);
+        } catch(e) {
+          exportBundle.data[k] = v;
+        }
+      }
+    });
+
+    const blob = new Blob([JSON.stringify(exportBundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `symtraflow_backup_${dateStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    if (typeof showToast === 'function') {
+      showToast('📦 Berhasil mengekspor backup seluruh data Symtraflow!');
+    }
+  } catch(err) {
+    console.error('Export error:', err);
+    if (typeof showToast === 'function') {
+      showToast('❌ Gagal mengekspor data: ' + err.message);
+    }
+  }
+}
+
+// Import Symtraflow data from a JSON backup file
+function importSymtraflowData(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      const data = parsed.data || parsed;
+      let count = 0;
+      for (const key in data) {
+        if (Object.prototype.hasOwnProperty.call(data, key)) {
+          const val = typeof data[key] === 'string' ? data[key] : JSON.stringify(data[key]);
+          localStorage.setItem(key, val);
+          count++;
+          if (window.SymtraGlobalSync && window.SymtraGlobalSync.isConfigured()) {
+            await window.SymtraGlobalSync.save(key, data[key], 'Impor data ' + key);
+          }
+        }
+      }
+      reloadProductionDataFromStorage();
+      if (typeof showToast === 'function') {
+        showToast(`✅ Berhasil mengimpor ${count} modul data Symtraflow! Data telah diperbarui.`);
+      }
+      event.target.value = '';
+    } catch(err) {
+      console.error('Import error:', err);
+      if (typeof showToast === 'function') {
+        showToast('❌ Format file backup tidak valid: ' + err.message);
+      }
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
 // Auto load stored Supabase Config on startup
 document.addEventListener('DOMContentLoaded', () => {
   const savedUrl = localStorage.getItem('SYMTRAFLOW_SUPABASE_URL');
