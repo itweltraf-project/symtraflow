@@ -1190,14 +1190,22 @@ function switchView(viewName) {
   }
 }
 
-// Filter Orders in Table
+// Filter Orders in Table & PT Projects
 function filterOrders() {
-  const input = document.getElementById('searchInput').value.toLowerCase();
-  const rows = document.querySelectorAll('#ordersTableBody tr');
+  const query = (document.getElementById('ptSearchInput')?.value || document.getElementById('searchInput')?.value || '').toLowerCase().trim();
 
+  // Filter hidden table if visible
+  const rows = document.querySelectorAll('#ordersTableBody tr');
   rows.forEach(row => {
     const text = row.innerText.toLowerCase();
-    row.style.display = text.includes(input) ? '' : 'none';
+    row.style.display = (!query || text.includes(query)) ? '' : 'none';
+  });
+
+  // Filter PT project cards and inner unit rows in Monitoring Produksi
+  const ptCards = document.querySelectorAll('.pt-project-card, .completed-pt-card');
+  ptCards.forEach(card => {
+    const text = card.innerText.toLowerCase();
+    card.style.display = (!query || text.includes(query)) ? '' : 'none';
   });
 }
 
@@ -1398,23 +1406,61 @@ function renderPTProjects() {
 
       // Rows for each trafo unit (Using unified units data & openFullDetailModal in read-only mode)
       const unitRows = pt.units.map((u, idx) => {
+        recomputeUnitProgress(u);
         const barColor = u.progress === 100 ? '#10b981' : (u.progress >= 50 ? '#f59e0b' : (u.progress > 0 ? '#3b82f6' : '#cbd5e1'));
+
+        // Determine Status Proses Produksi badge
+        let statusBadgeClass = 'badge-assembly';
+        let statusBadgeText = u.status || 'Proses Produksi';
+        let statusBadgeIcon = 'fa-solid fa-industry';
+
+        if (u.status === 'Selesai' || u.progress === 100) {
+          statusBadgeClass = 'badge-selesai';
+          statusBadgeText = 'Selesai (100%)';
+          statusBadgeIcon = 'fa-solid fa-circle-check';
+        } else if (u.status === 'Belum Mulai' || u.progress === 0) {
+          statusBadgeClass = 'badge-belum';
+          statusBadgeText = 'Belum Mulai';
+          statusBadgeIcon = 'fa-regular fa-clock';
+        } else {
+          statusBadgeClass = 'badge-produksi';
+          statusBadgeText = 'Proses Produksi';
+          statusBadgeIcon = 'fa-solid fa-gears';
+        }
 
         return `
           <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s ease;">
-            <td style="font-weight:700; color:#64748b; text-align:center; padding:12px 16px;">${idx + 1}</td>
-            <td style="padding:12px 16px;">
+            <td style="font-weight:700; color:#64748b; text-align:center; padding:12px 14px;">${idx + 1}</td>
+            <td style="padding:12px 14px; font-weight:800; color:#0f172a;">
+              <span style="font-size:11.5px; font-weight:800; color:#1e293b; background:#f1f5f9; padding:4px 8px; border-radius:6px; border:1px solid #e2e8f0; display:inline-block;">
+                ${u.soNumber || '-'}
+              </span>
+            </td>
+            <td style="padding:12px 14px;">
               <button class="so-unit-badge" onclick="event.stopPropagation(); openFullDetailModal('${u.unitId}')" title="Klik untuk membuka detail unit">
                 <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:10px;"></i> ${u.unitId}
               </button>
             </td>
-            <td style="font-weight:800; color:#0f172a; font-size:12px; padding:12px 16px;">${u.capacity}</td>
-            <td style="padding:12px 16px;">
+            <td style="padding:12px 14px;">
+              <div style="font-weight:800; color:#0f172a; font-size:12px;">${u.capacity}</div>
+              <div style="font-size:10.5px; color:#64748b; font-weight:600;">${u.variant || 'Distribusi'}</div>
+            </td>
+            <td style="padding:12px 14px;">
+              <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
+                <span class="badge-status ${statusBadgeClass}" style="display:inline-flex; align-items:center; gap:5px; font-size:10.5px; padding:3px 9px; border-radius:6px;">
+                  <i class="${statusBadgeIcon}"></i> ${statusBadgeText}
+                </span>
+                <span style="font-size:10.5px; color:#2563eb; font-weight:700; display:inline-flex; align-items:center; gap:4px;" title="Tahapan proses pengerjaan saat ini">
+                  <i class="fa-solid fa-layer-group" style="font-size:9.5px; color:#3b82f6;"></i> ${u.currentStageName || 'Dalam Proses'}
+                </span>
+              </div>
+            </td>
+            <td style="padding:12px 14px;">
               <span style="color:#334155; font-size:11.5px; display:inline-flex; align-items:center; gap:5px;">
                 <i class="fa-regular fa-calendar" style="color:#16a34a;"></i> ${u.orderDate || '01/05/2024'}
               </span>
             </td>
-            <td style="padding:12px 16px;">
+            <td style="padding:12px 14px;">
               <div style="display:flex; align-items:center; gap:8px; min-width:130px;">
                 <div style="flex:1; background:#f1f5f9; border-radius:999px; height:7px; overflow:hidden;">
                   <div style="height:100%; width:${u.progress}%; background:${barColor}; border-radius:999px; transition:width 0.4s;"></div>
@@ -1422,9 +1468,9 @@ function renderPTProjects() {
                 <span style="font-size:11.5px; font-weight:800; color:${barColor}; min-width:32px;">${u.progress}%</span>
               </div>
             </td>
-            <td style="color:#64748b; font-size:11.5px; padding:12px 16px;">${u.targetDate || '20/06/2024'}</td>
-            <td style="font-size:11.5px; color:#334155; font-weight:700; padding:12px 16px; text-transform:uppercase;">${u.pic || 'I WAYAN EVA VERDIANA'}</td>
-            <td style="text-align:center; white-space:nowrap; padding:12px 16px;">
+            <td style="color:#64748b; font-size:11.5px; padding:12px 14px;">${u.targetDate || '20/06/2024'}</td>
+            <td style="font-size:11.5px; color:#334155; font-weight:700; padding:12px 14px; text-transform:uppercase;">${u.pic || 'I WAYAN EVA VERDIANA'}</td>
+            <td style="text-align:center; white-space:nowrap; padding:12px 14px;">
               <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
                 <button class="btn-detail-pill" onclick="event.stopPropagation(); openFullDetailModal('${u.unitId}')" title="Lihat Detail Trafo (Mode Pantau: Electrical & Mechanical)">
                   <i class="fa-regular fa-eye"></i> Detail
@@ -1516,19 +1562,21 @@ function renderPTProjects() {
           </div>
         </div>
 
-        <!-- Trafo Units Table Matching Reference Screenshot -->
+        <!-- Trafo Units Table Matching Reference Screenshot with Status Proses Produksi Column -->
         <div style="padding:0; overflow-x:auto;">
           <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
             <thead>
               <tr style="border-bottom:1px solid #e2e8f0; color:#64748b; font-size:10.5px; font-weight:800; letter-spacing:0.5px; text-transform:uppercase;">
-                <th style="padding:12px 16px; text-align:center; width:45px;">NO</th>
-                <th style="padding:12px 16px;">NO. SO</th>
-                <th style="padding:12px 16px;">VARIANT</th>
-                <th style="padding:12px 16px;">TANGGAL PESAN</th>
-                <th style="padding:12px 16px;">PROGRESS</th>
-                <th style="padding:12px 16px;">DEADLINE</th>
-                <th style="padding:12px 16px;">SALES OFFICER</th>
-                <th style="padding:12px 16px; text-align:center; width:120px;">AKSI</th>
+                <th style="padding:12px 14px; text-align:center; width:45px;">NO</th>
+                <th style="padding:12px 14px;">NO. SO</th>
+                <th style="padding:12px 14px;">NO. UNIT</th>
+                <th style="padding:12px 14px;">KAPASITAS &amp; VARIANT</th>
+                <th style="padding:12px 14px;">STATUS PROSES PRODUKSI</th>
+                <th style="padding:12px 14px;">TANGGAL PESAN</th>
+                <th style="padding:12px 14px;">PROGRESS</th>
+                <th style="padding:12px 14px;">DEADLINE</th>
+                <th style="padding:12px 14px;">SALES OFFICER</th>
+                <th style="padding:12px 14px; text-align:center; width:120px;">AKSI</th>
               </tr>
             </thead>
             <tbody>
@@ -1593,18 +1641,26 @@ function renderCompletedPTProjectsHistory(completedGroupsParam = null) {
       const unitRows = pt.units.map((u, idx) => `
         <tr style="border-bottom: 1px solid #f1f5f9; background:#ffffff;">
           <td style="font-weight:700; color:#64748b; text-align:center; padding:10px 14px;">${idx + 1}</td>
+          <td style="padding:10px 14px; font-weight:800; color:#1e293b;">
+            <span style="font-size:11.5px; font-weight:800; background:#f1f5f9; padding:3px 7px; border-radius:5px; border:1px solid #e2e8f0;">
+              ${u.soNumber || '-'}
+            </span>
+          </td>
           <td style="padding:10px 14px;">
             <button class="so-unit-badge" onclick="event.stopPropagation(); openFullDetailModal('${u.unitId}')" title="Buka Detail Unit">
               <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:10px;"></i> ${u.unitId}
             </button>
           </td>
-          <td style="font-weight:800; color:#0f172a; font-size:12px; padding:10px 14px;">${u.capacity}</td>
-          <td style="color:#64748b; font-size:11.5px; padding:10px 14px;">${u.orderDate || '01/05/2024'}</td>
           <td style="padding:10px 14px;">
-            <span style="background:#ecfdf5; color:#059669; font-weight:800; font-size:11.5px; padding:4px 10px; border-radius:999px; border:1px solid #a7f3d0; display:inline-flex; align-items:center; gap:5px;">
-              <i class="fa-solid fa-circle-check"></i> 100% SELESAI
+            <div style="font-weight:800; color:#0f172a; font-size:12px;">${u.capacity}</div>
+            <div style="font-size:10px; color:#64748b;">${u.variant || 'Distribusi'}</div>
+          </td>
+          <td style="padding:10px 14px;">
+            <span style="background:#ecfdf5; color:#059669; font-weight:800; font-size:11px; padding:3px 8px; border-radius:999px; border:1px solid #a7f3d0; display:inline-flex; align-items:center; gap:5px;">
+              <i class="fa-solid fa-circle-check"></i> Selesai (100%)
             </span>
           </td>
+          <td style="color:#64748b; font-size:11.5px; padding:10px 14px;">${u.orderDate || '01/05/2024'}</td>
           <td style="color:#10b981; font-weight:700; font-size:11.5px; padding:10px 14px;">${u.targetDate || '20/06/2024'}</td>
           <td style="font-size:11.5px; color:#334155; font-weight:700; padding:10px 14px; text-transform:uppercase;">${u.pic || 'I WAYAN EVA VERDIANA'}</td>
           <td style="text-align:center; padding:10px 14px;">
@@ -1667,9 +1723,10 @@ function renderCompletedPTProjectsHistory(completedGroupsParam = null) {
               <tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0; color:#64748b; font-size:10px; font-weight:800; letter-spacing:0.5px; text-transform:uppercase;">
                 <th style="padding:10px 14px; text-align:center; width:45px;">NO</th>
                 <th style="padding:10px 14px;">NO. SO</th>
-                <th style="padding:10px 14px;">VARIANT</th>
+                <th style="padding:10px 14px;">NO. UNIT</th>
+                <th style="padding:10px 14px;">KAPASITAS &amp; VARIANT</th>
+                <th style="padding:10px 14px;">STATUS PROSES</th>
                 <th style="padding:10px 14px;">TGL PESAN</th>
-                <th style="padding:10px 14px;">STATUS</th>
                 <th style="padding:10px 14px;">SELESAI QC</th>
                 <th style="padding:10px 14px;">SALES OFFICER</th>
                 <th style="padding:10px 14px; text-align:center; width:90px;">AKSI</th>
@@ -3610,13 +3667,7 @@ function getERPProduksiUnits() {
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.filter(u => {
-          const c = (u.customer || '').toUpperCase();
-          const num = (u.unitNo || '').toUpperCase();
-          const so = (u.soNumber || '').toUpperCase();
-          return !c.includes('PERTAMINA') && !c.includes('PUPUK') && !c.includes('KALTIM') && !c.includes('PLN') &&
-                 !num.includes('PTM') && !num.includes('PKT') && !num.includes('PLN');
-        });
+        return parsed;
       }
     }
   } catch(e){}
@@ -4826,16 +4877,17 @@ function processSOToProduction(so) {
   if (!so) return;
   const allUnits = getUnitsData();
   const existingUnits = allUnits.filter(u => u.soNumber === so.soNumber);
+  const targetQty = parseInt(String(so.qty || (so.units ? so.units.length : 1))) || 1;
 
   // If units haven't been completely generated for this SO
-  if (existingUnits.length < so.qty) {
+  if (existingUnits.length < targetQty) {
     const cleanName = so.customer.replace(/^(PT|CV|UD)\.?\s+/i, '').trim().toUpperCase();
     const shortCode = cleanName.split(/\s+/)[0].slice(0, 4) || 'TRF';
     const existingIds = new Set(allUnits.map(u => u.unitId));
 
     if (!so.units) so.units = [];
 
-    const neededQty = so.qty - existingUnits.length;
+    const neededQty = targetQty - existingUnits.length;
     const startIndex = existingUnits.length;
 
     for (let i = 1; i <= neededQty; i++) {
@@ -4942,9 +4994,22 @@ function processSOToProduction(so) {
     saveUnitsData(allUnits);
     saveERPSalesOrders(erpSalesOrders);
   } else {
-    // If units already generated, ensure they're active
-    existingUnits.forEach(u => {
-      if (u.status === 'Belum Mulai') u.status = 'Dalam Proses';
+    // If units already generated, ensure they're activated in production
+    existingUnits.forEach((u, uIdx) => {
+      u.status = 'Dalam Proses';
+      // If all stages are waiting, activate stage 1 for initial units
+      const allElecWaiting = !u.electricalStages || u.electricalStages.every(s => s.status === 'Belum Mulai');
+      const allMechWaiting = !u.mechanicalStages || u.mechanicalStages.every(s => s.status === 'Belum Mulai');
+      if (allElecWaiting && u.electricalStages && u.electricalStages.length > 0 && uIdx <= 1) {
+        u.electricalStages[0].status = 'Proses';
+        u.electricalStages[0].date = u.orderDate || new Date().toISOString().split('T')[0];
+        u.electricalStages[0].note = 'Winding kawat tembaga LV sedang digulung';
+      }
+      if (allMechWaiting && u.mechanicalStages && u.mechanicalStages.length > 0 && uIdx <= 1) {
+        u.mechanicalStages[0].status = 'Proses';
+        u.mechanicalStages[0].date = u.orderDate || new Date().toISOString().split('T')[0];
+        u.mechanicalStages[0].note = 'Bodi tangki sedang dipotong & di-bending';
+      }
       recomputeUnitProgress(u);
     });
     saveUnitsData(allUnits);
@@ -5078,19 +5143,12 @@ function getUnitsData() {
     if (raw !== null) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        // Filter out Pertamina, Pupuk Kaltim, and PLN
-        const filtered = parsed.filter(u => {
-          const cust = (u.customer || '').toUpperCase();
-          const uid = (u.unitId || '').toUpperCase();
-          return !cust.includes('PERTAMINA') && !cust.includes('PUPUK') && !cust.includes('KALTIM') && !cust.includes('PLN') &&
-                 !uid.includes('PTM') && !uid.includes('PKT') && !uid.includes('PLN');
-        });
-        filtered.forEach(u => recomputeUnitProgress(u));
+        parsed.forEach(u => recomputeUnitProgress(u));
         try {
-          localStorage.setItem('SYMTRAFLOW_UNITS_DATA_V7', JSON.stringify(filtered));
-          localStorage.setItem('SYMTRAFLOW_UNITS_DATA', JSON.stringify(filtered));
+          localStorage.setItem('SYMTRAFLOW_UNITS_DATA_V7', JSON.stringify(parsed));
+          localStorage.setItem('SYMTRAFLOW_UNITS_DATA', JSON.stringify(parsed));
         } catch(e){}
-        return filtered;
+        return parsed;
       }
     }
   } catch (err) {
